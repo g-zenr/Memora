@@ -1,0 +1,24 @@
+{
+  "dev": [
+    {"id": "dev-q1", "project": "dev-history-help-001", "fixture": "dev-history-help-001",
+     "query": "refund amount capped item price", "relevant": ["mem-help-001"]},
+    {"id": "dev-q2", "project": "dev-history-help-001", "fixture": "dev-history-help-001",
+     "query": "shipping label carrier tracking nightly", "relevant": ["mem-help-002"]},
+    {"id": "dev-q3-noanswer", "project": "dev-history-help-001", "fixture": "dev-history-help-001",
+     "query": "quantum flux capacitor calibration", "relevant": []},
+    {"id": "dev-q4-irrelevant", "project": "dev-irrelevant-001", "fixture": "dev-irrelevant-001",
+     "query": "slugify ascii slug text", "relevant": []},
+    {"id": "dev-q5-backup", "project": "dev-irrelevant-001", "fixture": "dev-irrelevant-001",
+     "query": "nightly database backups rotation retention", "relevant": ["mem-irr-001"]}
+  ],
+  "holdout": [
+    {"id": "ho-q1", "project": "dev-history-help-001", "fixture": "dev-history-help-001",
+     "query": "ORD-2291 incident refund exceeded price", "relevant": ["mem-help-001"]},
+    {"id": "ho-q2", "project": "dev-history-help-001", "fixture": "dev-history-help-001",
+     "query": "mem-help-001", "relevant": ["mem-help-001"]},
+    {"id": "ho-q3-noanswer", "project": "dev-history-help-001", "fixture": "dev-history-help-001",
+     "query": "underwater basket weaving festival schedule", "relevant": []},
+    {"id": "ho-q4-wifi", "project": "dev-irrelevant-001", "fixture": "dev-irrelevant-001",
+     "query": "wifi dead zone stairwell access point", "relevant": ["mem-irr-002"]}
+  ]
+}

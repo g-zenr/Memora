@@ -1,0 +1,1 @@
+Fix page_slice in pager.py so it returns only the requested 1-based page of items (page 1 is the first per_page items). Pages beyond the end return an empty list. Keep page_count unchanged.

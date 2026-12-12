@@ -1,0 +1,5 @@
+{
+  "files": {
+    "pager.py": "\"\"\"Pagination helpers (synthetic).\"\"\"\n\n\ndef page_slice(items, page, per_page):\n    \"\"\"Return the items on the requested 1-based page.\"\"\"\n    start = (page - 1) * per_page\n    return list(items)[start:start + per_page]\n\n\ndef page_count(total, per_page):\n    return -(-total // per_page)\n"
+  }
+}

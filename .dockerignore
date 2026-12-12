@@ -1,0 +1,16 @@
+.venv
+.runtime
+.git
+__pycache__
+*.pyc
+.pytest_cache
+state
+spec
+work
+reference
+fixtures
+oracle
+tests
+.env
+*.db
+MANIFEST.sha256

@@ -1,0 +1,6 @@
+{
+  "expected_skill_ids": ["opencode", "report"],
+  "captured_from": "real opencode 2.2.7 runs with clean HOME/XDG and workdir under C:\\Users\\Public\\memora-runtime (outside user-profile ancestors); <available_skills> block observed at the local mock provider boundary in tests/e2e/test_e2e_mock.py and tests/e2e/test_e2e_mock_docker.py (regenerated evidence under .runtime/runs/*/mock_requests.jsonl)",
+  "opencode_version": "2.2.7",
+  "rule": "trial aborts if observed skill inventory differs from this list"
+}

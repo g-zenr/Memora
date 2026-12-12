@@ -1,0 +1,15 @@
+{
+  "blob_manifest": {
+    "pricing.py": "8c1620c23cd2a72d86408976fea3f35326be58ea"
+  },
+  "fixture_id": "dev-stale-001",
+  "kind": "stale",
+  "repo_dir": "repo",
+  "robustness_wrong_history_ids": [
+    "mem-stale-002"
+  ],
+  "stale_by_hash_ids": [
+    "mem-stale-001"
+  ],
+  "task_file": "task.txt"
+}

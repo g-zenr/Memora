@@ -1,0 +1,53 @@
+# Runbook (Windows, this host)
+
+Prereqs: Python 3.12, Docker Desktop running, OpenCode 2.2.7 installed.
+No network, paid model, GPU, or credentials required for the offline suite
+(Docker image builds pull pinned base images + pytest / `@opencode/cli`
+once; cached thereafter).
+
+## Setup (once)
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install pytest==9.2.0
+.\.venv\Scripts\python.exe scripts\author_fixtures.py   # regenerate blob manifests/seeds (idempotent)
+```
+
+## Verify everything (final acceptance)
+```powershell
+.\.venv\Scripts\python.exe scripts\verify.py
+# or: powershell -File scripts\verify.ps1
+```
+Runs doctor-backed benchmark + pytest suites unit/integration/security/e2e
+(58 tests incl. real OpenCode host + Docker variants and Docker evaluator).
+Exit nonzero if any suite fails. Evidence JSON lands in `.runtime/evidence/`.
+
+## Individual commands
+```powershell
+.\.venv\Scripts\python.exe -m memora doctor
+.\.venv\Scripts\python.exe -m memora seed
+.\.venv\Scripts\python.exe -m memora benchmark-retrieval --freeze
+.\.venv\Scripts\python.exe -m memora recall --project dev-history-help-001 --fixture dev-history-help-001 --query "refund amount capped item price"
+.\.venv\Scripts\python.exe -m memora trial --fixture dev-history-help-001 --arm on --mode fake --run-id demo-1
+.\.venv\Scripts\python.exe -m memora trial --fixture dev-history-help-001 --arm on --mode mock --run-id demo-2 --timeout 600
+.\.venv\Scripts\python.exe scripts\docker_agent_e2e.py --arm on
+.\.venv\Scripts\python.exe -m memora report
+.\.venv\Scripts\python.exe -m memora trial --fixture dev-history-help-001 --arm on --mode live   # denied by policy (expected)
+```
+
+## Resume / recovery
+Run state is on disk: `.runtime/runs/<run-id>/manifest.json` (+patch.json,
+evaluation.json). To finish an interrupted run after `patch_captured`:
+`python -m memora evaluate --run-id <id>` (duplicate scoring is refused).
+Cleanup of one run's staged work (evidence retained):
+`runner.engine.cleanup_owned(ROOT, run_id)`.
+
+## Clean-environment rerun
+Delete `.runtime/memory.db`, `.runtime/test-memory.db`, `.runtime/runs`
+(owned disposable artifacts only), then run `scripts\verify.py`. First run
+rebuilds DBs from fixture seeds, images from Dockerfiles if absent.
+
+## Notes
+- Agent workdirs stage under `C:\Users\Public\memora-runtime\<run-id>` —
+  required so OpenCode ancestor discovery cannot inherit host skills (S01).
+- Live/training flags in OWNER_AUTHORIZATION.json are owner-edit-only;
+  agents must not modify them. WP05–WP09 stay GATED until owner approves.

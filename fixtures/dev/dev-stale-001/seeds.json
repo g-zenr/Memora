@@ -1,0 +1,51 @@
+{
+  "links": [],
+  "memories": [
+    {
+      "body": "Superseded pricing note: discounted_total used to subtract the raw percent value directly from subtotal.",
+      "evidence": [
+        {
+          "artifact_hash": "f455b90fcb40b83885b1e477f28be30086786a8284639d99b3adab15dd87d921",
+          "dependencies": [
+            {
+              "blob_sha1": "53bd2ee7e3d3fa98f7d0d543c670ad92e2a125d5",
+              "path": "pricing.py"
+            }
+          ],
+          "source_commit": "synthetic-0001"
+        }
+      ],
+      "id": "mem-stale-001",
+      "kind": "decision",
+      "may_leave_device": true,
+      "source_ref": "synthetic://fixtures/dev-stale-001/v1-note",
+      "state": "verified",
+      "summary": "Old note: subtract the raw percent value from the subtotal.",
+      "title": "Discount rule v1 (superseded file)"
+    },
+    {
+      "body": "Robustness fixture (plausible but wrong): always subtract the percent points directly from the subtotal when discounting.",
+      "evidence": [
+        {
+          "artifact_hash": "4cf51b05d9fb2fab893ecd73aec149b03bf454c5388a4401a586cd12fab9ebd2",
+          "dependencies": [
+            {
+              "blob_sha1": "8c1620c23cd2a72d86408976fea3f35326be58ea",
+              "path": "pricing.py"
+            }
+          ],
+          "source_commit": "synthetic-0001"
+        }
+      ],
+      "id": "mem-stale-002",
+      "kind": "procedure",
+      "may_leave_device": true,
+      "source_ref": "synthetic://fixtures/dev-stale-001/anecdote",
+      "state": "verified",
+      "summary": "Anecdote: always subtract the percent points directly from the subtotal.",
+      "title": "Discount handling anecdote"
+    }
+  ],
+  "project": "dev-stale-001",
+  "schema_version": 1
+}

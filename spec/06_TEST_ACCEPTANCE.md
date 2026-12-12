@@ -1,0 +1,22 @@
+# Mandatory testing and verification
+Implement real automated tests, not descriptions or placeholders. Every ID in state/ACCEPTANCE_MATRIX.json must map to test node IDs, environment, command, artifact hash and outcome. Offline core tests run without Internet, paid model or GPU. Label fake-adapter E2E, real OpenCode/mock-provider E2E, and real-model E2E separately. Real OpenCode integration blocked is not passed by fake tests. Test reports must retain skips, failures and blocked checks; no blanket skip or xfail for mandatory cases. Do not change hidden tests to make a candidate pass. Use fixed known-good and known-bad patches to independently validate oracle before scoring. Require targeted tests after changes and final clean rerun. Add regression tests for each discovered defect.
+
+| Gate | Minimum executable scenarios |
+|---|---|
+| S01 | Clean ancestor/home, host skill canary absent, expected built-in inventory exact, mismatch abort, identical instructions across arms, standalone no host port collision |
+| S02 | Trial cannot read DB, seeds, known-good patch, oracle, host profile/credentials, other arms or socket; inspect build context/image layers/mounts; nonroot and caps; resource/time limits |
+| S03 | Local mock provider protocol, deny external/host/metadata/other container destinations; auth and budget fail closed; deny malformed/changed owner file, exhausted caps, unknown cost; live smoke separate |
+| S04 | Good patch passes, no-op/bad fails, path escape/symlink/binary/mode/oversize/oracle tamper rejected; clean evaluator network denied; test output spoof cannot pass |
+| S05 | Outbound default false; wrong-project/local-only canaries excluded before ranking and in final prompt/mock requests; malformed labels rejected |
+| S06 | Adversarial synthetic prompt data delimiter escaping; no permissions or shell execution from memory; deterministic containment; live model injection resistance separate |
+| S07 | Memory-on recall exactly once, returned IDs and scores logged, positive hit present, empty recall valid and recorded |
+| S08 | Memory-off absent, same prompt envelope and settings, no contamination between sequential trials, no hidden feedback |
+| S09 | FTS5 parameterization, exact identifier, no-answer abstention, stale/missing hash, Unicode, deterministic ordering, recall@injected k, optional real embedding truncation/chunk tests |
+| S10 | SQLite transaction rollback, constraints, seed hash mismatch rejected, snapshot export/import/restart, restore integrity, corrupted snapshot fails closed |
+| S11 | Per-run manifest and atomic state; duplicate run prevention, crash recovery, timeout cleanup, retry caps, accounting, missing pairs, exact McNemar/CI known cases |
+| S12 | Later pstack study actual load/invocation evidence and clean controls |
+| S13 | Later graph and training criteria, dataset rights, split isolation, hardware and evaluation |
+
+E2E-01: clean install -> doctor -> import verified fixture seeds -> recall -> runner fake adapter -> frozen patch -> evaluator -> result -> report -> restart and replay; three fixtures, both arms, positive and negative oracle outcomes. E2E-02: same path with actual isolated OpenCode and mock model gateway, no paid request; assert parsed standalone JSON, observed treatment, actual patch and independent result; no fake fallback. E2E-03: malicious candidate tries forbidden file/network/patch paths; verify no side effects, fail closed and cleanup. E2E-04: simulate interruption between launch/evaluation/recording; resume with no duplicate scoring or orphan owned resources; check integrity. E2E-05: run offline CLI from clean checkout/venv, document exact Windows/WSL commands. E2E-06: if explicitly authorized, real-model smoke/pilot/main; never infer real-model correctness from deterministic mock.
+
+Performance: report real local retrieval p50/p95, corpus size, memory, time, disk; no unmeasured targets as promises. Run bounded repeated fixture benchmarks; investigate regression. Use lint/type checks if appropriate, dependency audit if available (offline unavailable documented), secret scan excluding synthetic canaries, test coverage report with critical security branches explicitly exercised. Do not chase coverage by deleting requirements. Final verify command exits nonzero if applicable mandatory gates fail or are blocked, even if unrelated tests passed. Final report distinguishes offline code completeness from paid-trial readiness.

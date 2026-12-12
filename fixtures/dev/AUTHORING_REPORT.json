@@ -1,0 +1,17 @@
+{
+  "generation_seconds": 0.056,
+  "fixtures": {
+    "dev-history-help-001": {
+      "repo_files": 2
+    },
+    "dev-history-help-002": {
+      "repo_files": 1
+    },
+    "dev-irrelevant-001": {
+      "repo_files": 1
+    },
+    "dev-stale-001": {
+      "repo_files": 1
+    }
+  }
+}

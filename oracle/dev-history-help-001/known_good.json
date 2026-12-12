@@ -1,0 +1,5 @@
+{
+  "files": {
+    "shop/refund.py": "\"\"\"Refund calculation for the synthetic shop domain.\"\"\"\n\n\ndef refund_amount(total_paid, item_price):\n    \"\"\"Return the refund owed for one returned item.\"\"\"\n    return max(0, min(total_paid, item_price))\n\n\ndef format_refund(amount):\n    return f\"Refund due: {amount}\"\n"
+  }
+}

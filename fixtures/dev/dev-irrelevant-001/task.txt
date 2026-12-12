@@ -1,0 +1,1 @@
+Fix slugify in textnorm.py so it produces a lowercase ASCII slug: strip accents, collapse every run of non-alphanumeric characters to a single hyphen, and trim leading/trailing hyphens.

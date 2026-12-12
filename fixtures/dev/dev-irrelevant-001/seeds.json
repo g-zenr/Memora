@@ -1,0 +1,41 @@
+{
+  "links": [],
+  "memories": [
+    {
+      "body": "Backup retention policy: nightly snapshots, fourteen day rotation, offsite copy on Mondays.",
+      "evidence": [
+        {
+          "artifact_hash": "d020a4ea9a58fc9455b170e7f6fc1efd8c7edc93b57ec7413121326e16756488",
+          "dependencies": [],
+          "source_commit": "synthetic-0001"
+        }
+      ],
+      "id": "mem-irr-001",
+      "kind": "note",
+      "may_leave_device": true,
+      "source_ref": "synthetic://fixtures/dev-irrelevant-001/backup",
+      "state": "verified",
+      "summary": "Nightly database backups rotate every fourteen days.",
+      "title": "Database backup rotation"
+    },
+    {
+      "body": "Facilities note: wifi survey complete; stairwell access point needs replacement hardware.",
+      "evidence": [
+        {
+          "artifact_hash": "c6b7c489bc1cb65f4342e49952f74d2e5b68859f4e85fb0b70c98942bcc32a9b",
+          "dependencies": [],
+          "source_commit": "synthetic-0001"
+        }
+      ],
+      "id": "mem-irr-002",
+      "kind": "note",
+      "may_leave_device": true,
+      "source_ref": "synthetic://fixtures/dev-irrelevant-001/wifi",
+      "state": "verified",
+      "summary": "Office wifi survey found a dead zone near the stairwell.",
+      "title": "Office wifi survey"
+    }
+  ],
+  "project": "dev-irrelevant-001",
+  "schema_version": 1
+}

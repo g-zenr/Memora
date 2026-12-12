@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "owner_edit_only": true,
+  "development_provider": "existing authorized OpenCode session only",
+  "allow_live_smoke": false,
+  "allow_paid_pilot": false,
+  "allow_paid_main": false,
+  "approved_provider": null,
+  "approved_model": null,
+  "currency": null,
+  "max_total_trial_spend": 0,
+  "max_live_requests": 0,
+  "max_cost_per_run": 0,
+  "approved_protocol_sha256": null,
+  "approved_credential_path_description": null,
+  "allow_scoped_credential_fallback": false,
+  "allow_optional_model_download": false,
+  "allow_pstack_live_study": false,
+  "allow_graph_expansion": false,
+  "allow_training": false,
+  "allow_mcp_harness_integration": false,
+  "allow_remote_push": false
+}

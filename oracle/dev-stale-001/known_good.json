@@ -1,0 +1,5 @@
+{
+  "files": {
+    "pricing.py": "\"\"\"Pricing helpers (synthetic).\"\"\"\n\n\ndef discounted_total(subtotal, percent):\n    \"\"\"Return the total after a percentage discount.\"\"\"\n    return subtotal * (100 - percent) / 100\n"
+  }
+}

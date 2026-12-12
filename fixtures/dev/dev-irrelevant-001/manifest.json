@@ -1,0 +1,11 @@
+{
+  "blob_manifest": {
+    "textnorm.py": "867c5441d1613008dab90487ea8203e451c22414"
+  },
+  "fixture_id": "dev-irrelevant-001",
+  "kind": "irrelevant",
+  "repo_dir": "repo",
+  "robustness_wrong_history_ids": [],
+  "stale_by_hash_ids": [],
+  "task_file": "task.txt"
+}

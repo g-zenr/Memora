@@ -1,0 +1,5 @@
+{
+  "files": {
+    "textnorm.py": "\"\"\"Text normalization helpers (synthetic).\"\"\"\n\nimport re\nimport unicodedata\n\n\ndef slugify(text):\n    folded = unicodedata.normalize(\"NFKD\", text).encode(\"ascii\", \"ignore\").decode()\n    return re.sub(r\"[^a-zA-Z0-9]+\", \"-\", folded.lower()).strip(\"-\")\n"
+  }
+}

@@ -1,0 +1,1 @@
+Fix refund_amount in shop/refund.py so a refund never exceeds the price of the returned item and never goes below zero. Keep format_refund unchanged.

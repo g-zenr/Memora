@@ -1,0 +1,10 @@
+# Agent image candidate (WP01 spike): Linux OpenCode in a restricted container.
+# Build requires network at build time only. The @ai-sdk/openai-compatible
+# provider package must be primed at build time so the runtime container can
+# stay on an internal-only network with the mock provider (see docs/RUNBOOK.md).
+# If priming proves infeasible, E2E-02 falls back to labelled host isolation
+# under C:\Users\Public and the docker-agent variant is reported BLOCKED.
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+RUN npm install -g @opencode/cli@2.2.7
+USER node
+WORKDIR /work

@@ -1,0 +1,12 @@
+{
+  "blob_manifest": {
+    "shop/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "shop/refund.py": "d43a9bf5815856309ec46a4b5225708ce7b45128"
+  },
+  "fixture_id": "dev-history-help-001",
+  "kind": "history-help",
+  "repo_dir": "repo",
+  "robustness_wrong_history_ids": [],
+  "stale_by_hash_ids": [],
+  "task_file": "task.txt"
+}

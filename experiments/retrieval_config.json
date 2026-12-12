@@ -1,0 +1,29 @@
+{
+  "calibrated_on": "experiments/retrieval_cases.json:dev",
+  "k": 3,
+  "metrics": {
+    "dev": {
+      "latency": {
+        "n": 5,
+        "p50_ms": 0.353,
+        "p95_ms": 0.372
+      },
+      "n_cases": 5,
+      "noanswer_false_positive_rate": 0.0,
+      "precision@3_mean": 0.3333,
+      "recall@3_mean": 1.0
+    },
+    "holdout": {
+      "latency": {
+        "n": 4,
+        "p50_ms": 0.347,
+        "p95_ms": 0.375
+      },
+      "n_cases": 4,
+      "noanswer_false_positive_rate": 0.0,
+      "precision@3_mean": 0.3333,
+      "recall@3_mean": 1.0
+    }
+  },
+  "threshold": 0.433634
+}

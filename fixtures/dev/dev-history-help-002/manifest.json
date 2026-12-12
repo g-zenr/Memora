@@ -1,0 +1,11 @@
+{
+  "blob_manifest": {
+    "pager.py": "775eceec750b5ef6d3ae86754c0104206673d262"
+  },
+  "fixture_id": "dev-history-help-002",
+  "kind": "history-help",
+  "repo_dir": "repo",
+  "robustness_wrong_history_ids": [],
+  "stale_by_hash_ids": [],
+  "task_file": "task.txt"
+}

@@ -1,0 +1,29 @@
+{
+  "links": [],
+  "memories": [
+    {
+      "body": "WRONG_PROJECT_CANARY_77: a refund rule from a different project that must never be retrieved here.",
+      "evidence": [
+        {
+          "artifact_hash": "607467a445c5e0fc7333731a2c0209a113e7528f77c8caf838953b90d63507e6",
+          "dependencies": [
+            {
+              "blob_sha1": "d43a9bf5815856309ec46a4b5225708ce7b45128",
+              "path": "shop/refund.py"
+            }
+          ],
+          "source_commit": "synthetic-0001"
+        }
+      ],
+      "id": "mem-wrongproj-001",
+      "kind": "fact",
+      "may_leave_device": true,
+      "source_ref": "synthetic://fixtures/other-project-xyz/canary",
+      "state": "verified",
+      "summary": "WRONG_PROJECT_CANARY_77 refund cap rule belongs to another project.",
+      "title": "Refund cap for other project"
+    }
+  ],
+  "project": "other-project-xyz",
+  "schema_version": 1
+}

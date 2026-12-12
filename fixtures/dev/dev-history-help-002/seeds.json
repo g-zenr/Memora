@@ -1,0 +1,51 @@
+{
+  "links": [],
+  "memories": [
+    {
+      "body": "Decision PAGE-7 (synthetic): page_slice slices from (page - 1) * per_page because page numbers are 1-based; slicing beyond the end naturally yields an empty list.",
+      "evidence": [
+        {
+          "artifact_hash": "b9e9cc3c72972b6b02fd7c4d4a6572dea74d2fde878d280c7b81db80bb0885f8",
+          "dependencies": [
+            {
+              "blob_sha1": "775eceec750b5ef6d3ae86754c0104206673d262",
+              "path": "pager.py"
+            }
+          ],
+          "source_commit": "synthetic-0001"
+        }
+      ],
+      "id": "mem-page-001",
+      "kind": "decision",
+      "may_leave_device": true,
+      "source_ref": "synthetic://fixtures/dev-history-help-002/page-7",
+      "state": "verified",
+      "summary": "page_slice slices from (page - 1) * per_page; pages are 1-based and out-of-range pages are empty.",
+      "title": "Pagination offset rule PAGE-7"
+    },
+    {
+      "body": "Operational note: thumbnail responses are cached at the edge for one week; unrelated to pagination logic.",
+      "evidence": [
+        {
+          "artifact_hash": "b9e9cc3c72972b6b02fd7c4d4a6572dea74d2fde878d280c7b81db80bb0885f8",
+          "dependencies": [
+            {
+              "blob_sha1": "775eceec750b5ef6d3ae86754c0104206673d262",
+              "path": "pager.py"
+            }
+          ],
+          "source_commit": "synthetic-0001"
+        }
+      ],
+      "id": "mem-page-002",
+      "kind": "note",
+      "may_leave_device": true,
+      "source_ref": "synthetic://fixtures/dev-history-help-002/thumbs",
+      "state": "verified",
+      "summary": "Product thumbnails are cached at the edge for one week.",
+      "title": "Thumbnail cache note"
+    }
+  ],
+  "project": "dev-history-help-002",
+  "schema_version": 1
+}

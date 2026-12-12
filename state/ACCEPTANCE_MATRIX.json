@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "updated_from_verify_evidence": ".runtime/evidence/ (latest verify-*.json, see state/EVIDENCE.md)",
+  "gates": {
+    "S01": {
+      "status": "PASS",
+      "tests": [
+        "tests/security/test_security.py::test_ancestor_skill_canary_aborts_trial",
+        "tests/security/test_security.py::test_clean_env_allowlist",
+        "tests/security/test_security.py::test_staged_workdir_outside_user_profile",
+        "tests/e2e/test_e2e_mock.py::test_real_opencode_mock_both_arms",
+        "tests/e2e/test_e2e_mock_docker.py::test_docker_agent_mock_e2e"
+      ],
+      "evidence": [
+        "experiments/skill_allowlist.json",
+        ".runtime/evidence/verify-*.json",
+        ".runtime/runs/*/mock_requests.jsonl"
+      ],
+      "reason": "Clean HOME/XDG/APPDATA per run; workdir outside user-profile ancestors (C:\\Users\\Public); observed <available_skills> exactly [opencode, report] or trial aborts; planted ancestor canary aborts; standalone runs share envelope across arms"
+    },
+    "S02": {
+      "status": "PASS",
+      "tests": [
+        "tests/integration/test_fake_e2e.py::test_fake_both_arms (staged inventory asserts)",
+        "tests/security/test_security.py::test_evaluator_network_none_proof",
+        "tests/e2e/test_e2e_mock_docker.py::test_docker_agent_mock_e2e",
+        "tests/security/test_security.py::test_evaluator_image_contains_no_oracle_or_seeds"
+      ],
+      "evidence": [
+        "Dockerfile.agent",
+        "Dockerfile.evaluator",
+        ".runtime/docker-agent-e2e/*/evidence.json"
+      ],
+      "reason": "Docker variant only: agent sees only staged repo on internal-only network with mock container; no DB/seeds/oracle/credentials/socket; caps dropped, non-root, no-new-privileges, limits; evaluator image contains no oracle/seeds (layer test); build context restricted by .dockerignore. Host-run variant explicitly NOT isolation evidence (BLOCKERS B-06)"
+    },
+    "S03": {
+      "status": "PASS",
+      "tests": [
+        "tests/unit/test_retrieval.py::test_hostile_and_degenerate_queries",
+        "tests/unit/test_prompt_policy.py::test_live_gate_denied_by_default_owner_file",
+        "tests/unit/test_prompt_policy.py::test_live_gate_unknown_cost_fails_closed",
+        "tests/unit/test_prompt_policy.py::test_budget_ledger_caps_and_unknown_cost",
+        "tests/unit/test_prompt_policy.py::test_malformed_owner_file_denied",
+        "tests/security/test_security.py::test_mock_provider_loopback_only",
+        "tests/security/test_security.py::test_live_mode_denied_and_recorded",
+        "tests/unit/test_prompt_policy.py::test_owner_file_drift_from_intake_manifest_denied"
+      ],
+      "evidence": [
+        "runner/mock_provider.py",
+        "memora/policy.py",
+        "runner/budget.py"
+      ],
+      "reason": "Offline PASS: mock protocol (SSE, loopback/internal-only), fail-closed auth (malformed owner file, intake-manifest drift, exhausted caps, unknown cost); budget ledger WIRED in engine (live reserve-before-request; offline zero-cost entries per run). Live smoke subpart GATED E2E-06/B-01/B-02"
+    },
+    "S04": {
+      "status": "PASS",
+      "tests": [
+        "tests/integration/test_fake_e2e.py::test_oracle_known_good_bad_noop",
+        "tests/unit/test_analysis_patch.py::test_patch_validation_rejects",
+        "tests/unit/test_analysis_patch.py::test_capture_patch_rejects_symlink_and_binary",
+        "tests/security/test_security.py::test_evaluator_network_none_proof",
+        "tests/security/test_security.py::test_evaluator_rejects_traversal_patch",
+        "tests/security/test_security.py::test_sitecustomize_spoof_cannot_pass",
+        "tests/security/test_security.py::test_deleted_absolute_cannot_delete_host_file",
+        "tests/security/test_security.py::test_pytest_shadow_cannot_pass",
+        "tests/security/test_security.py::test_new_file_outside_allowlist_rejected"
+      ],
+      "evidence": [
+        "oracle/*/known_good.json",
+        "evaluator/core.py"
+      ],
+      "reason": "Known-good passes, no-op/bad fail in docker evaluator; traversal/symlink-junction/binary/oversize/tamper + deleted[] + sitecustomize/conftest/.pth/pytest-shadow rejected; scored patches allowlisted to pristine files only (new files rejected); trusted wrapper imports pytest before candidate path (append, lowest precedence) + confcutdir pinned; pass requires attested pytest summary (exit-0 spoofs fail); network-none proven; Docker unavailable blocks scoring; self-report never used"
+    },
+    "S05": {
+      "status": "PASS",
+      "tests": [
+        "tests/unit/test_retrieval.py::test_localonly_and_wrong_project_excluded_before_ranking",
+        "tests/unit/test_prompt_policy.py::test_prompt_canary_guard",
+        "tests/e2e/test_e2e_mock.py::test_real_opencode_mock_both_arms (mock-boundary canary assert)"
+      ],
+      "evidence": [
+        ".runtime/runs/*/mock_requests.jsonl"
+      ],
+      "reason": "may_leave_device default false in schema; explicit boolean enforced by seed verifier; wrong-project/local-only excluded before ranking, prompt assembly and observed mock requests"
+    },
+    "S06": {
+      "status": "PASS",
+      "tests": [
+        "tests/unit/test_prompt_policy.py::test_prompt_delimiter_escaping",
+        "tests/unit/test_prompt_policy.py::test_prompt_on_labels_untrusted_and_keeps_task_first",
+        "tests/unit/test_prompt_policy.py::test_prompt_budget_drops_tail_never_task"
+      ],
+      "evidence": [
+        "memora/prompt.py"
+      ],
+      "reason": "Deterministic containment PASS: labeled untrusted JSON fence, delimiter/backtick escaping, fixed no-permission preamble, budget. Live-model injection resistance is E2E-06-gated and NOT claimed here"
+    },
+    "S07": {
+      "status": "PASS",
+      "tests": [
+        "tests/integration/test_fake_e2e.py::test_fake_both_arms",
+        "tests/e2e/test_e2e_mock.py::test_real_opencode_mock_both_arms"
+      ],
+      "evidence": [
+        ".runtime/runs/*/manifest.json (recall block)"
+      ],
+      "reason": "Memory-on recall exactly once with ids/scores/threshold logged and positive hit present on history-help; empty recall recorded as valid on irrelevant fixture"
+    },
+    "S08": {
+      "status": "PASS",
+      "tests": [
+        "tests/unit/test_prompt_policy.py::test_prompt_off_has_no_history_block",
+        "tests/integration/test_fake_e2e.py::test_fake_both_arms"
+      ],
+      "evidence": [
+        ".runtime/runs/*/manifest.json (prompt block)"
+      ],
+      "reason": "Memory-off: recall_calls=0, no history block, identical common instructions/envelope; fresh staging per run prevents cross-trial contamination; no oracle feedback path exists"
+    },
+    "S09": {
+      "status": "PASS",
+      "tests": [
+        "tests/unit/test_retrieval.py::test_benchmark_metrics_holdout",
+        "tests/unit/test_retrieval.py::test_no_answer_abstains",
+        "tests/unit/test_retrieval.py::test_exact_identifier",
+        "tests/unit/test_retrieval.py::test_stale_by_hash_excluded",
+        "tests/unit/test_retrieval.py::test_unicode_and_deterministic_order",
+        "tests/unit/test_retrieval.py::test_latency_budget_reported"
+      ],
+      "evidence": [
+        "experiments/retrieval_config.json",
+        "experiments/retrieval_cases.json",
+        ".runtime/evidence/verify-*.json (benchmark)"
+      ],
+      "reason": "FTS5 parameterized+exact-ID; dev recall@3 1.0 precision@3 0.333, holdout recall@3 1.0 precision@3 0.333, no-answer FP 0.0, p50/p95 ~0.4/0.5ms (9-case corpus, small). Vector/embedding subpart BLOCKED_OPTIONAL (B-03), FTS-only selected"
+    },
+    "S10": {
+      "status": "PASS",
+      "tests": [
+        "tests/unit/test_store.py::test_import_and_integrity",
+        "tests/unit/test_store.py::test_duplicate_id_rejected_and_rolled_back",
+        "tests/unit/test_store.py::test_snapshot_roundtrip_and_corruption_fails_closed",
+        "tests/unit/test_store.py::test_constraints_fk_and_schema_version"
+      ],
+      "evidence": [
+        "memora/store.py"
+      ],
+      "reason": "Transactions rollback, FK/check constraints, seed hash mismatch rejected, deterministic snapshot export/import with manifest sha256 fails closed on corruption, integrity_check verified"
+    },
+    "S11": {
+      "status": "PASS",
+      "tests": [
+        "tests/integration/test_fake_e2e.py::test_duplicate_run_refused",
+        "tests/e2e/test_e2e_recovery.py::test_crash_resume_no_duplicate_scoring",
+        "tests/e2e/test_e2e_recovery.py::test_cleanup_owned_removes_only_owned_runtime",
+        "tests/unit/test_analysis_patch.py::test_mcnemar_known_values",
+        "tests/unit/test_analysis_patch.py::test_paired_analysis_zero_discordant_and_missing",
+        "tests/unit/test_prompt_policy.py::test_budget_ledger_caps_and_unknown_cost",
+        "tests/e2e/test_e2e_recovery.py::test_crash_window_adoption_no_rescore"
+      ],
+      "evidence": [
+        ".runtime/runs/*/manifest.json",
+        ".runtime/report.json"
+      ],
+      "reason": "Atomic manifests (link-based create); duplicate run/scoring refused; crash-window adoption (evaluation.json written before manifest commit, resume adopts same-patch result without re-scoring); owned cleanup; budget ledger wired + caps; McNemar known values + seeded bootstrap"
+    },
+    "S12": {
+      "status": "GATED",
+      "tests": [],
+      "evidence": [
+        "docs/EXPANSION_NOTES.md"
+      ],
+      "reason": "Later pstack study only; allow_pstack_live_study=false. Primary study proves skills absent (S01)"
+    },
+    "S13": {
+      "status": "GATED",
+      "tests": [],
+      "evidence": [
+        "docs/EXPANSION_NOTES.md"
+      ],
+      "reason": "Later graph/training only; allow_graph_expansion=false, allow_training=false; trigger criteria documented, none run"
+    },
+    "E2E-01": {
+      "status": "PASS",
+      "tests": [
+        "tests/integration/test_fake_e2e.py::test_fake_both_arms",
+        "tests/integration/test_fake_e2e.py::test_oracle_known_good_bad_noop"
+      ],
+      "evidence": [
+        ".runtime/evidence/verify-*.json"
+      ],
+      "reason": "FAKE-labelled path end-to-end (seed->recall->fake->patch->docker evaluator->report) for 3 fixtures x2 arms with positive and negative oracle outcomes. Not accepted as real integration (see E2E-02)"
+    },
+    "E2E-02": {
+      "status": "PASS",
+      "tests": [
+        "tests/e2e/test_e2e_mock.py::test_real_opencode_mock_both_arms",
+        "tests/e2e/test_e2e_mock_docker.py::test_docker_agent_mock_e2e"
+      ],
+      "evidence": [
+        ".runtime/runs/*/adapter_result.json",
+        ".runtime/docker-agent-e2e/*/evidence.json",
+        "experiments/skill_allowlist.json"
+      ],
+      "reason": "Actual OpenCode 2.2.7 --standalone --format json against local mock provider, host-isolated and Docker internal-network variants; parsed JSON events, treatment observed at mock boundary, real patches, independent docker evaluation (on PASS / off FAIL on history-help); no fake fallback"
+    },
+    "E2E-03": {
+      "status": "PASS",
+      "tests": [
+        "tests/e2e/test_e2e_recovery.py::test_malicious_symlink_and_escape_rejected",
+        "tests/security/test_security.py::test_evaluator_rejects_traversal_patch",
+        "tests/security/test_security.py::test_sitecustomize_spoof_cannot_pass",
+        "tests/security/test_security.py::test_evaluator_network_none_proof",
+        "tests/security/test_security.py::test_pytest_shadow_cannot_pass",
+        "tests/security/test_security.py::test_new_file_outside_allowlist_rejected"
+      ],
+      "evidence": [
+        "evaluator/core.py"
+      ],
+      "reason": "Junction/symlink workdir refused; escape/traversal/deleted[] rejected without side effects; sitecustomize exit-0 spoof cannot pass; network-none proven by probe patch. In-agent network attempt tested via evaluator probe + docker internal network construction"
+    },
+    "E2E-04": {
+      "status": "PASS",
+      "tests": [
+        "tests/e2e/test_e2e_recovery.py::test_crash_resume_no_duplicate_scoring",
+        "tests/e2e/test_e2e_recovery.py::test_cleanup_owned_removes_only_owned_runtime",
+        "tests/e2e/test_e2e_recovery.py::test_crash_window_adoption_no_rescore"
+      ],
+      "evidence": [
+        ".runtime/runs/*/manifest.json"
+      ],
+      "reason": "Interruption after patch capture AND crash-window (evaluation.json pre-commit) both resume to exactly one scoring with no duplicate; owned runtime cleaned, evidence retained"
+    },
+    "E2E-05": {
+      "status": "PASS",
+      "tests": [
+        "scripts/verify.py (full clean rerun)"
+      ],
+      "evidence": [
+        ".runtime/evidence/verify-*.json",
+        "docs/RUNBOOK.md"
+      ],
+      "reason": "Offline CLI from clean owned state (DBs/runs deleted) on Windows via .venv: full verify (all 4 suites mandatory; partial --suites runs report ok=false), code_sha256 + evidence SHA256SUMS recorded. Exact commands in RUNBOOK"
+    },
+    "E2E-06": {
+      "status": "GATED",
+      "tests": [],
+      "evidence": [
+        "state/BLOCKERS.md B-01/B-02"
+      ],
+      "reason": "Real-model smoke/pilot/main requires explicit owner approval (flags, provider/model, caps, credential path, protocol hash). None granted; never inferred from mock"
+    }
+  }
+}

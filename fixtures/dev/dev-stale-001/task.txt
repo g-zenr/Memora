@@ -1,0 +1,1 @@
+Fix discounted_total in pricing.py: percent is a percentage discount, so discounted_total(200, 25) must return 150.
