@@ -8,9 +8,20 @@ once; cached thereafter).
 ## Setup (once)
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pytest==9.2.0
+.\.venv\Scripts\python.exe -m pip install pytest==9.2.0 playwright==1.66.0
+$env:PLAYWRIGHT_BROWSERS_PATH="$PWD\.runtime\ms-playwright"
+.\.venv\Scripts\python.exe -m playwright install chromium
 .\.venv\Scripts\python.exe scripts\author_fixtures.py   # regenerate blob manifests/seeds (idempotent)
 ```
+
+## Static HTML report (no server)
+```powershell
+.\.venv\Scripts\python.exe -m memora report-html        # writes .runtime\report.html
+```
+Open the file in a browser. Local-only memory text is withheld, all
+content escaped, fake/mock labelled NOT EVIDENCE. Playwright tests
+(Chromium, project browsers path above) live in
+`tests/e2e/test_report_html.py` and run as part of `scripts\verify.py`.
 
 ## Verify everything (final acceptance)
 ```powershell

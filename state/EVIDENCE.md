@@ -81,3 +81,23 @@ Python 3.12.10 venv, OpenCode 2.2.7, Docker 29.9.3). Sanitized; no secrets.
 - Terminal state: OFFLINE_COMPLETE_LIVE_GATED (GOAL_STATE.json).
   Live requests 0, spend 0, OWNER_AUTHORIZATION.json unchanged.
   WP05–WP09 GATED (B-01/B-02/B-04). First next action: owner pilot decision.
+
+## 2026-12-13 — Owner-approved addition: static HTML report + Playwright
+- Owner explicitly confirmed: NO live adapter authorized/built;
+  OWNER_AUTHORIZATION.json untouched. Earlier assistant claim that editing
+  it would enable a pilot RETRACTED (no live adapter exists; see
+  docs/FINAL_IMPLEMENTATION_REPORT.md correction + BLOCKERS B-02).
+- Added `python -m memora report-html` (runner/report_html.py): static
+  file, no server/CDN; memories w/ state/project/may_leave_device
+  (local-only text withheld), per-run recall, pass/fail per fixture×arm;
+  fake/mock labelled NOT EVIDENCE; all content escaped.
+- Playwright 1.66.0 (project .venv) + Chromium (.runtime/ms-playwright):
+  tests/e2e/test_report_html.py (6 tests) — no console errors, counts vs
+  source DB/manifests, filters, warning visible, script-payload memory
+  rendered as text (window.__pwned unset), local-only canary absent,
+  file://-only requests. Screenshot: .runtime/report-screenshot.png.
+- Clean rerun `scripts\verify.py` → **83 passed, exit 0**
+  (unit 50 / integration 6 / security 14 / e2e 13);
+  evidence verify-20261213T052913Z.json, code_sha256
+  a2b6408574fa4aec3d040617c40d759a227bdde8ccea7cca87d87987ca1cf04f.
+- Terminal state unchanged: OFFLINE_COMPLETE_LIVE_GATED; live 0 / spend 0.

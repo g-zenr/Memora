@@ -13,6 +13,13 @@
 - Status: GATED (by design, not a defect).
 
 ## B-02 — Live gateway/auth path unproven (WP00 spike outcome)
+- CORRECTION (owner-directed, 2026-12-12): an earlier assistant message
+  implied editing OWNER_AUTHORIZATION.json would be enough to run the
+  pilot. That was wrong: **no live adapter is built**. Editing the file is
+  necessary but not sufficient — a gateway/credential implementation must
+  additionally be built, validated (S03 live subpart, canary/egress), and
+  approved. The owner has since explicitly confirmed: no live adapter is
+  authorized and none must be built under the current authorization.
 - Scope: any future live adapter (mock path is proven; live is not built).
 - Root cause: no approved gateway or scoped-credential mechanism exists in
   authorization; host login proxying is not assumed compatible/authorized.

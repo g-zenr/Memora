@@ -249,6 +249,23 @@
         "state/BLOCKERS.md B-01/B-02"
       ],
       "reason": "Real-model smoke/pilot/main requires explicit owner approval (flags, provider/model, caps, credential path, protocol hash). None granted; never inferred from mock"
+    },
+    "REPORT-HTML": {
+      "status": "PASS",
+      "tests": [
+        "tests/e2e/test_report_html.py::test_report_loads_no_console_errors_and_no_network",
+        "tests/e2e/test_report_html.py::test_report_counts_match_source_data",
+        "tests/e2e/test_report_html.py::test_report_locals_only_canary_absent_and_warning_visible",
+        "tests/e2e/test_report_html.py::test_report_filters_work",
+        "tests/e2e/test_report_html.py::test_report_html_memory_shown_as_plain_text",
+        "tests/e2e/test_report_html.py::test_report_screenshot_saved"
+      ],
+      "evidence": [
+        ".runtime/report.html",
+        ".runtime/report-screenshot.png",
+        "runner/report_html.py"
+      ],
+      "reason": "Owner-approved post-spec addition: static local HTML (no server/external assets), fake/mock labelled NOT EVIDENCE, local-only text withheld, all memory content escaped, hidden tests/known-good never read; Playwright Chromium tests incl. no-console-error, count-vs-source, filters, XSS-as-text, canary absence, file-only network"
     }
   }
 }

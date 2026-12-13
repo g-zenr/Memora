@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
-test = ["pytest==9.2.0"]
+test = ["pytest==9.2.0", "playwright==1.66.0"]
 
 [tool.setuptools]
 packages = ["memora", "runner", "evaluator", "experiments"]

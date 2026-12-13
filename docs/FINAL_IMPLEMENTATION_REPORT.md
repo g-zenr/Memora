@@ -68,7 +68,7 @@ false) — FTS-only selected; hybrid not claimed.
 
 ## Test evidence (clean-environment rerun)
 Command: `.\.venv\Scripts\python.exe scripts\verify.py` →
-**77 passed** (unit 50, integration 6, security 14, e2e 7), exit 0, after
+**83 passed** (unit 50, integration 6, security 14, e2e 13 incl. 6 Playwright report tests), exit 0, after
 deleting owned `.runtime` DBs/runs (full clean rebuild). Evidence JSON
 `.runtime/evidence/verify-<timestamp>.json` (see state/EVIDENCE.md).
 Suites include: E2E-01 fake both arms ×4 fixtures (two history-help
@@ -114,6 +114,24 @@ BLOCKED B-02), (2) set provider/model/currency/caps in
 OWNER_AUTHORIZATION.json, (3) approve pilot, then freeze protocol hash for
 main. WP07–09 gates in docs/EXPANSION_NOTES.md. First safe next step:
 approve-or-defer pilot decision; offline work is complete.
+
+**Correction (2026-12-12, owner-directed):** an earlier assistant summary
+implied that editing `OWNER_AUTHORIZATION.json` would by itself enable a
+pilot run. That claim is retracted: **no live adapter is built**, and the
+owner has confirmed none is authorized. A live gateway/credential
+implementation plus WP05 validation would have to be built and approved
+first; the authorization file alone enables nothing executable.
+
+## Post-spec addition: static HTML report (owner-approved)
+`python -m memora report-html` generates `.runtime/report.html` (static,
+no server/CDN): memories with state/project/`may_leave_device`
+(local-only text withheld), per-run recall results, pass/fail per
+fixture×arm×mode — every fake/mock result labelled NOT EVIDENCE, all
+content escaped, hidden tests/known-good patches never read. Covered by
+Playwright/Chromium tests in `tests/e2e/test_report_html.py` (in the
+verify suite): no console errors, counts vs source data, filters,
+warning visibility, script-payload-as-text, local-only canary absence,
+loopback/file-only network. Screenshot: `.runtime/report-screenshot.png`.
 
 ## Reproduce
 `docs/RUNBOOK.md`. No credentials or network needed (after one-time image

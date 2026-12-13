@@ -250,7 +250,8 @@ REQUIRED_SUITE_FILES = {
     "unit": ["test_store.py", "test_retrieval.py", "test_prompt_policy.py", "test_analysis_patch.py"],
     "integration": ["test_fake_e2e.py"],
     "security": ["test_security.py"],
-    "e2e": ["test_e2e_mock.py", "test_e2e_mock_docker.py", "test_e2e_recovery.py"],
+    "e2e": ["test_e2e_mock.py", "test_e2e_mock_docker.py", "test_e2e_recovery.py",
+            "test_report_html.py"],
 }
 FULL_SUITES = ["unit", "integration", "security", "e2e"]
 
@@ -263,6 +264,19 @@ def _code_sha256() -> str:
             h.update(p.relative_to(ROOT).as_posix().encode())
             h.update(p.read_bytes())
     return h.hexdigest()
+
+
+def cmd_report_html(args) -> int:
+    from runner.report_html import generate_report
+    try:
+        info = generate_report(ROOT,
+                               db_path=Path(args.db) if args.db else None,
+                               runs_dir=Path(args.runs_dir) if args.runs_dir else None,
+                               out=Path(args.out) if args.out else None)
+        return _out({"ok": True, "command": "report-html", **info,
+                     "label": "static file, no server; fake/mock labelled NOT EVIDENCE"})
+    except Exception as exc:
+        return _out({"ok": False, "command": "report-html", "error": str(exc)})
 
 
 def cmd_verify(args) -> int:
@@ -336,6 +350,8 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--run-id"); t.add_argument("--db"); t.add_argument("--timeout", type=int, default=300)
     e = sub.add_parser("evaluate"); e.add_argument("--run-id", required=True)
     sub.add_parser("report")
+    rh = sub.add_parser("report-html"); rh.add_argument("--db")
+    rh.add_argument("--runs-dir"); rh.add_argument("--out")
     v = sub.add_parser("verify"); v.add_argument("--suites", nargs="*")
     return p
 
@@ -344,5 +360,6 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     fn = {"doctor": cmd_doctor, "seed": cmd_seed, "recall": cmd_recall,
           "benchmark-retrieval": cmd_benchmark, "trial": cmd_trial,
-          "evaluate": cmd_evaluate, "report": cmd_report, "verify": cmd_verify}[args.cmd]
+          "evaluate": cmd_evaluate, "report": cmd_report,
+          "report-html": cmd_report_html, "verify": cmd_verify}[args.cmd]
     return fn(args)
