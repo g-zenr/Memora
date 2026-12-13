@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>MEMORA graph</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#1b1a19;color:#e8e6e3;font:14px "Segoe UI",system-ui,sans-serif;overflow:hidden;height:100vh}
+  canvas{position:fixed;inset:0;cursor:grab}
+  header{position:fixed;top:0;left:0;right:0;display:flex;gap:10px;align-items:center;padding:12px 16px;z-index:2}
+  #search{flex:0 1 460px;margin:0 auto;background:#262524;border:1px solid #3a3937;border-radius:10px;color:inherit;padding:9px 14px;font:inherit}
+  button{background:transparent;color:#bdbab5;border:1px solid transparent;border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer;white-space:nowrap}
+  button:hover{border-color:#4a4845}
+  button[aria-pressed="true"]{background:#f4f2ee;color:#1b1a19}
+  footer{position:fixed;bottom:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 16px;background:#22211fee;z-index:2}
+  .gap{width:14px}
+  #note{margin-left:auto;color:#8f8b85;font-size:12px}
+  aside{position:fixed;top:64px;right:12px;bottom:64px;width:330px;background:#262524f2;border:1px solid #3a3937;border-radius:12px;padding:14px;overflow:auto;z-index:3}
+  aside[hidden]{display:none}
+  aside h2{font-size:15px;margin-bottom:4px}
+  aside .src{color:#8f8b85;font-size:12px;margin-bottom:10px;word-break:break-all}
+  aside pre{white-space:pre-wrap;word-break:break-word;font:13px/1.45 inherit;margin-bottom:12px}
+  aside li{list-style:none;padding:3px 0;cursor:pointer;color:#cfccc7}
+  aside li:hover{color:#fff}
+  aside li span{color:#8f8b85;font-size:11px;margin-right:6px}
+  #close{float:right}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<header>
+  <button id="orphans" aria-pressed="false">Orphans</button>
+  <button id="stale" aria-pressed="false">Stale</button>
+  <input id="search" placeholder="Search notes...  (Ctrl K)" autocomplete="off">
+  <span id="matches"></span>
+</header>
+<aside id="panel" hidden>
+  <button id="close">✕</button>
+  <h2 id="ptitle"></h2><div class="src" id="psource"></div><pre id="ptext"></pre><ul id="plinks"></ul>
+</aside>
+<footer>
+  <button id="explicit" data-edge="explicit" aria-pressed="true">Explicit <b></b></button>
+  <button id="lexical" data-edge="lexical" aria-pressed="true">Lexical <b></b></button>
+  <button id="semantic" data-edge="semantic" aria-pressed="true">Semantic <b></b></button>
+  <button id="weak" data-edge="weak" aria-pressed="false">Weak <b></b></button>
+  <button id="ghosts" aria-pressed="true">Ghosts <b></b></button>
+  <span class="gap"></span>
+  <button id="arrows" aria-pressed="false">Arrows</button>
+  <button id="three" aria-pressed="true">3D</button>
+  <button id="spin" aria-pressed="false">Spin</button>
+  <button id="hide" aria-pressed="false">Hide orphans</button>
+  <span class="gap"></span>
+  <button id="out">−</button><span id="zoom">100%</span><button id="in">+</button><button id="fit">Fit</button>
+  <span id="note">Semantic = TF-IDF word vectors, not neural embeddings</span>
+</footer>
+<script>
+"use strict";
+const data = __GRAPH_DATA__;
+const $ = id => document.getElementById(id);
+const canvas = $("c"), ctx = canvas.getContext("2d");
+const PALETTE = ["#ff9aa2","#8fdcf5","#c8e86b","#ffd36e","#d9a1f0","#8ee6a8","#ffa970","#a7b6ff","#f59fce","#7fe0d0","#e6e27a","#c9b199"];
+const groups = [...new Set(data.nodes.map(n => n.group))];
+const color = n => n.ghost ? "#77736d" : PALETTE[groups.indexOf(n.group) % PALETTE.length];
+
+let seed = 7;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+const nodes = data.nodes.map((n, i) => ({...n, i, degree: 0, x: rand()*600, y: rand()*600, z: rand()*600}));
+const edges = data.edges.map(([a, b, type]) => ({a: nodes[a], b: nodes[b], type}));
+edges.forEach(e => { if (e.type !== "weak") { e.a.degree++; e.b.degree++; } });
+const hubs = new Set([...nodes].sort((a, b) => b.degree - a.degree).slice(0, 8));
+
+const on = id => $(id).getAttribute("aria-pressed") === "true";
+let yaw = 0.4, pitch = -0.25, zoom = 1, pan = {x: 0, y: 0}, hover = null, picked = null, query = "", drag = null;
+
+function layout(steps) {
+  const flat = !on("three");
+  const axes = flat ? ["x", "y"] : ["x", "y", "z"];
+  nodes.forEach(n => { n.v = {x: 0, y: 0, z: 0}; if (flat) n.z = 0; });
+  for (let s = 0; s < steps; s++) {
+    const alpha = Math.pow(1 - s / steps, 1.5);
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i], b = nodes[j];
+      const d2 = Math.max(100, (a.x-b.x)**2 + (a.y-b.y)**2 + (a.z-b.z)**2);
+      const k = 260 / d2 * alpha;
+      for (const q of axes) { const f = (a[q]-b[q]) * k; a.v[q] += f; b.v[q] -= f; }
+    }
+    for (const e of edges) {
+      if (e.type === "weak") continue;
+      const d = Math.hypot(e.b.x-e.a.x, e.b.y-e.a.y, e.b.z-e.a.z) || 1;
+      // Softer springs on busy nodes keeps hubs from oscillating.
+      const k = (d - (e.type === "explicit" ? 45 : 90)) / d * alpha * 0.5 / Math.max(1, Math.min(e.a.degree, e.b.degree));
+      const share = e.a.degree / (e.a.degree + e.b.degree || 1);
+      for (const q of axes) { const f = (e.b[q]-e.a[q]) * k; e.a.v[q] += f * (1-share); e.b.v[q] -= f * share; }
+    }
+    for (const n of nodes) for (const q of axes) {
+      n.v[q] = (n.v[q] - n[q] * 0.11 * alpha) * 0.6;
+      n[q] += Math.max(-20, Math.min(20, n.v[q]));
+    }
+  }
+}
+
+function visibleNodes() {
+  return new Set(nodes.filter(n =>
+    (on("ghosts") || !n.ghost) && (!on("hide") || n.degree) &&
+    (!on("orphans") || !n.degree) && (!on("stale") || n.stale)));
+}
+const visibleEdges = seen => edges.filter(e => on(e.type) && seen.has(e.a) && seen.has(e.b));
+
+function project(n) {
+  let x = n.x, y = n.y, z = n.z;
+  if (on("three")) {
+    [x, z] = [x*Math.cos(yaw) - z*Math.sin(yaw), x*Math.sin(yaw) + z*Math.cos(yaw)];
+    [y, z] = [y*Math.cos(pitch) - z*Math.sin(pitch), y*Math.sin(pitch) + z*Math.cos(pitch)];
+  }
+  const p = on("three") ? 1400 / Math.max(300, 1400 + z) : 1;
+  return {x: innerWidth/2 + pan.x + x*p*zoom, y: innerHeight/2 + pan.y + y*p*zoom, p, z};
+}
+const radius = (n, p) => (3 + Math.sqrt(n.degree) * 1.2) * p * Math.min(1.6, Math.max(0.6, zoom));
+const matches = n => !query || (n.title + " " + n.source + " " + n.snippet).toLowerCase().includes(query);
+
+function draw() {
+  const dpr = devicePixelRatio || 1;
+  canvas.width = innerWidth*dpr; canvas.height = innerHeight*dpr;
+  canvas.style.width = innerWidth + "px"; canvas.style.height = innerHeight + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const seen = visibleNodes(), pos = new Map([...seen].map(n => [n, project(n)]));
+  const focus = picked || hover;
+  for (const e of visibleEdges(seen)) {
+    const a = pos.get(e.a), b = pos.get(e.b), near = focus && (e.a === focus || e.b === focus);
+    ctx.strokeStyle = near ? "#ffffff" : e.type === "explicit" ? "#8fa3b899" : e.type === "weak" ? "#6d696366" : "#a5a19a70";
+    ctx.lineWidth = near ? 1.6 : e.type === "explicit" ? 1.2 : 0.8;
+    ctx.setLineDash(e.type === "semantic" ? [4, 4] : e.type === "lexical" ? [1, 4] : e.type === "weak" ? [2, 6] : []);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    if (on("arrows") && e.type === "explicit") {
+      const t = Math.atan2(b.y-a.y, b.x-a.x), r = radius(e.b, b.p) + 2;
+      const tx = b.x - Math.cos(t)*r, ty = b.y - Math.sin(t)*r;
+      ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - Math.cos(t-0.4)*7, ty - Math.sin(t-0.4)*7); ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - Math.cos(t+0.4)*7, ty - Math.sin(t+0.4)*7); ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+  for (const [n, p] of [...pos].sort((a, b) => b[1].z - a[1].z)) {
+    const r = radius(n, p.p);
+    ctx.globalAlpha = matches(n) ? Math.min(1, 0.35 + p.p*0.65) : 0.12;
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7);
+    ctx.fillStyle = color(n);
+    if (n.ghost) { ctx.strokeStyle = "#bdbab5"; ctx.setLineDash([2, 3]); ctx.stroke(); ctx.setLineDash([]); }
+    else ctx.fill();
+    if (n.stale) { ctx.strokeStyle = "#ff5d5d"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, r+3, 0, 7); ctx.stroke(); }
+    if (n === focus || (hubs.has(n) && !query) || (query && matches(n) && query.length > 2)) {
+      ctx.fillStyle = "#f4f2ee"; ctx.font = "600 12px Segoe UI, sans-serif";
+      ctx.fillText(n.title.length > 34 ? n.title.slice(0, 33) + "…" : n.title, p.x + r + 4, p.y + 4);
+    }
+    ctx.globalAlpha = 1;
+  }
+  $("zoom").textContent = Math.round(zoom*100) + "%";
+  $("matches").textContent = query ? [...seen].filter(matches).length + " found" : "";
+}
+
+function fit() {
+  pan = {x: 0, y: 0}; zoom = 1;
+  const pts = [...visibleNodes()].map(project);
+  if (!pts.length) return draw();
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const w = Math.max(...xs) - Math.min(...xs) || 1, h = Math.max(...ys) - Math.min(...ys) || 1;
+  zoom = Math.min(3, (innerWidth - 80) / w, (innerHeight - 170) / h);
+  pan = {x: (innerWidth/2 - (Math.max(...xs)+Math.min(...xs))/2) * zoom,
+         y: (innerHeight/2 - (Math.max(...ys)+Math.min(...ys))/2) * zoom};
+  draw();
+}
+
+function open(n) {
+  picked = n; $("panel").hidden = !n;
+  if (n) {
+    $("ptitle").textContent = n.title;
+    $("psource").textContent = n.source + (n.stale ? " · STALE" : "");
+    $("ptext").textContent = n.snippet;
+    $("plinks").replaceChildren(...edges.filter(e => e.a === n || e.b === n).map(e => {
+      const other = e.a === n ? e.b : e.a, li = document.createElement("li"), tag = document.createElement("span");
+      tag.textContent = e.type; li.append(tag, other.title); li.onclick = () => open(other);
+      return li;
+    }));
+  }
+  draw();
+}
+
+function nodeAt(x, y) {
+  let best = null, dist = 14;
+  for (const n of visibleNodes()) {
+    const p = project(n), d = Math.hypot(p.x-x, p.y-y) - radius(n, p.p);
+    if (d < dist) { dist = d; best = n; }
+  }
+  return best;
+}
+
+canvas.onpointerdown = e => { drag = {x: e.clientX, y: e.clientY, moved: 0, button: e.button, shift: e.shiftKey}; canvas.setPointerCapture(e.pointerId); };
+canvas.onpointermove = e => {
+  if (!drag) { const h = nodeAt(e.clientX, e.clientY); if (h !== hover) { hover = h; draw(); } return; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+  if (on("three") && !drag.shift && drag.button === 0) { yaw -= dx*0.006; pitch += dy*0.006; }
+  else { pan.x += dx; pan.y += dy; }
+  draw();
+};
+canvas.onpointerup = e => { if (drag && drag.moved < 5) open(nodeAt(e.clientX, e.clientY)); drag = null; };
+canvas.oncontextmenu = e => e.preventDefault();
+canvas.onwheel = e => { e.preventDefault(); zoom = Math.max(0.15, Math.min(6, zoom * (e.deltaY < 0 ? 1.12 : 0.89))); draw(); };
+
+document.querySelectorAll("button[aria-pressed]").forEach(b => b.onclick = () => {
+  b.setAttribute("aria-pressed", String(!on(b.id)));
+  if (b.id === "three") { if (on("three")) nodes.forEach(n => n.z = rand()*300); layout(120); fit(); }
+  draw();
+});
+$("in").onclick = () => { zoom = Math.min(6, zoom*1.25); draw(); };
+$("out").onclick = () => { zoom = Math.max(0.15, zoom*0.8); draw(); };
+$("fit").onclick = fit;
+$("close").onclick = () => open(null);
+$("search").oninput = e => { query = e.target.value.trim().toLowerCase(); draw(); };
+addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("search").focus(); }
+  if (e.key === "Escape") { $("search").value = ""; query = ""; open(null); }
+});
+addEventListener("resize", draw);
+setInterval(() => { if (on("spin") && on("three") && !drag) { yaw += 0.004; draw(); } }, 40);
+
+for (const t of ["explicit","lexical","semantic","weak"]) $(t).querySelector("b").textContent = edges.filter(e => e.type === t).length;
+$("ghosts").querySelector("b").textContent = nodes.filter(n => n.ghost).length;
+layout(350);
+fit();
+
+// Read-only hooks for the Playwright tests.
+window.memoraGraph = {
+  counts: () => ({nodes: nodes.length, edges: edges.length}),
+  visible: () => { const s = visibleNodes(); return {nodes: s.size, edges: visibleEdges(s).length}; },
+  screen: id => { const n = nodes.find(n => n.id === id); return n ? project(n) : null; }
+};
+</script>
+</body>
+</html>

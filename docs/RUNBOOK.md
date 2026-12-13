@@ -62,3 +62,8 @@ rebuilds DBs from fixture seeds, images from Dockerfiles if absent.
   required so OpenCode ancestor discovery cannot inherit host skills (S01).
 - Live/training flags in OWNER_AUTHORIZATION.json are owner-edit-only;
   agents must not modify them. WP05–WP09 stay GATED until owner approves.
+
+## Note graph
+
+`.\.venv\Scripts\python.exe -m memora graph-html [--notes <folder> ...]` writes `.runtime/graph.html`.
+Open it in a browser. "Semantic" links are TF-IDF word vectors, not neural embeddings.
