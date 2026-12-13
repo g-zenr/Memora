@@ -65,5 +65,20 @@ rebuilds DBs from fixture seeds, images from Dockerfiles if absent.
 
 ## Note graph
 
-`.\.venv\Scripts\python.exe -m memora graph-html [--notes <folder> ...]` writes `.runtime/graph.html`.
-Open it in a browser. "Semantic" links are TF-IDF word vectors, not neural embeddings.
+Build the frontend into `web\dist` first (see `web\`; the server fails with a
+clear message naming `web/dist/index.html` when it is missing), then:
+
+```powershell
+.\.venv\Scripts\python.exe -m memora graph [--notes <folder> ...] [--port 8765] [--db <path>]
+```
+
+Serves the graph app at `http://127.0.0.1:8765/` (127.0.0.1 only). The page
+polls `GET /api/graph` every 3 s; the payload rebuilds only when a note file
+or the database changes. "Semantic" links are TF-IDF word vectors, not neural
+embeddings.
+
+Uploaded files (`.txt`, `.md`, `.pdf`, `.docx`; limits and exact API shapes
+in `docs/UPLOAD.md`) are stored as Markdown sections under `uploads/<id>/`
+(git-ignored) and appear in the graph on its next poll; each saved upload
+can be listed and deleted from the UI. PDF extraction needs the pinned
+`pypdf` dependency (see `pyproject.toml`).

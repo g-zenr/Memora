@@ -1,5 +1,5 @@
 """Project CLI: python -m memora {doctor,seed,recall,benchmark-retrieval,
-trial,evaluate,report,verify}. All failures return nonzero."""
+trial,evaluate,report,report-html,graph,verify}. All failures return nonzero."""
 from __future__ import annotations
 
 import argparse
@@ -247,11 +247,13 @@ def cmd_report(args) -> int:
 
 
 REQUIRED_SUITE_FILES = {
-    "unit": ["test_store.py", "test_retrieval.py", "test_prompt_policy.py", "test_analysis_patch.py"],
-    "integration": ["test_fake_e2e.py"],
+    "unit": ["test_store.py", "test_retrieval.py", "test_prompt_policy.py",
+             "test_analysis_patch.py", "test_graph.py", "test_uploads.py"],
+    "integration": ["test_fake_e2e.py", "test_graph_server.py",
+                    "test_upload_server.py"],
     "security": ["test_security.py"],
     "e2e": ["test_e2e_mock.py", "test_e2e_mock_docker.py", "test_e2e_recovery.py",
-            "test_report_html.py", "test_graph_html.py"],
+            "test_report_html.py", "test_graph_app.py"],
 }
 FULL_SUITES = ["unit", "integration", "security", "e2e"]
 
@@ -279,22 +281,25 @@ def cmd_report_html(args) -> int:
         return _out({"ok": False, "command": "report-html", "error": str(exc)})
 
 
-def cmd_graph_html(args) -> int:
-    from memora.graph import build_graph, render_graph_html
+def cmd_graph(args) -> int:
+    from memora.graph_server import serve_graph
     from runner.engine import ensure_db
     try:
-        db = ensure_db(ROOT, Path(args.db) if args.db else ROOT / ".runtime" / "memory.db")
-        graph = build_graph(ROOT, db_path=db, note_dirs=args.notes)
-        out = Path(args.out) if args.out else ROOT / ".runtime" / "graph.html"
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(render_graph_html(graph), encoding="utf-8")
-        kinds = {}
-        for *_, kind in graph["edges"]:
-            kinds[kind] = kinds.get(kind, 0) + 1
-        return _out({"ok": True, "command": "graph-html", "out": str(out),
-                     "nodes": len(graph["nodes"]), "edges": kinds})
+        db_path = Path(args.db) if args.db else ROOT / ".runtime" / "memory.db"
+        if db_path.is_file():
+            db = db_path
+        else:
+            index = ROOT / "web" / "dist" / "index.html"
+            if not index.is_file():
+                raise FileNotFoundError(
+                    f"frontend build not found: {index} does not exist; "
+                    "build the web app first (see web/, e.g. `npm run build` "
+                    "so that web/dist/index.html exists), then rerun this command")
+            db = ensure_db(ROOT, db_path)
+        serve_graph(ROOT, db_path=db, note_dirs=args.notes, port=args.port)
+        return _out({"ok": True, "command": "graph", "url": f"http://127.0.0.1:{args.port}/"})
     except Exception as exc:
-        return _out({"ok": False, "command": "graph-html", "error": str(exc)})
+        return _out({"ok": False, "command": "graph", "error": str(exc)})
 
 
 def cmd_verify(args) -> int:
@@ -370,8 +375,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("report")
     rh = sub.add_parser("report-html"); rh.add_argument("--db")
     rh.add_argument("--runs-dir"); rh.add_argument("--out")
-    g = sub.add_parser("graph-html"); g.add_argument("--db")
-    g.add_argument("--notes", nargs="*"); g.add_argument("--out")
+    g = sub.add_parser("graph"); g.add_argument("--db")
+    g.add_argument("--notes", nargs="*"); g.add_argument("--port", type=int, default=8765)
     v = sub.add_parser("verify"); v.add_argument("--suites", nargs="*")
     return p
 
@@ -381,5 +386,5 @@ def main(argv=None) -> int:
     fn = {"doctor": cmd_doctor, "seed": cmd_seed, "recall": cmd_recall,
           "benchmark-retrieval": cmd_benchmark, "trial": cmd_trial,
           "evaluate": cmd_evaluate, "report": cmd_report,
-          "report-html": cmd_report_html, "graph-html": cmd_graph_html, "verify": cmd_verify}[args.cmd]
+          "report-html": cmd_report_html, "graph": cmd_graph, "verify": cmd_verify}[args.cmd]
     return fn(args)

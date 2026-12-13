@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 from pathlib import Path
 
@@ -22,12 +23,25 @@ def git_blob_sha1(content: bytes) -> str:
     return hashlib.sha1(b"blob " + str(len(content)).encode() + b"\0" + content).hexdigest()
 
 
+_BLOB_SKIP_DIRS = {".venv", ".runtime", ".git", "node_modules", "__pycache__", "oracle"}
+
+
 def blob_manifest_for_dir(repo_dir: Path) -> dict[str, str]:
     repo_dir = Path(repo_dir)
     out: dict[str, str] = {}
-    for p in sorted(repo_dir.rglob("*")):
-        if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc":
-            out[p.relative_to(repo_dir).as_posix()] = git_blob_sha1(p.read_bytes())
+    for dirpath, dirnames, filenames in os.walk(
+            repo_dir, onerror=lambda _e: None):
+        dirnames[:] = [d for d in sorted(dirnames)
+                       if d not in _BLOB_SKIP_DIRS
+                       and not Path(dirpath, d).is_symlink()]
+        for name in sorted(filenames):
+            if Path(name).suffix == ".pyc":
+                continue
+            p = Path(dirpath) / name
+            try:
+                out[p.relative_to(repo_dir).as_posix()] = git_blob_sha1(p.read_bytes())
+            except OSError:
+                continue
     return out
 
 

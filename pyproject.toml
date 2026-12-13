@@ -7,7 +7,7 @@ name = "memora"
 version = "0.3.0"
 description = "MEMORA V0.3 offline experimental platform (synthetic data only)"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["pypdf==6.21.4"]
 
 [project.optional-dependencies]
 test = ["pytest==9.2.0", "playwright==1.66.0"]
