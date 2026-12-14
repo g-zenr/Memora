@@ -48,7 +48,7 @@ export function linkColor(link: { type?: unknown }): string {
 }
 
 const LINK_WIDTH_2D: Record<EdgeType, number> = {
-  explicit: 1.4,
+  explicit: 1,
   lexical: 1,
   semantic: 1,
   weak: 0.6,
@@ -71,30 +71,10 @@ export function linkWidth2D(link: { type?: unknown }): number {
 }
 
 /**
- * 3D link widths are world-unit cylinder radii, so the 2D pixel widths look
- * far too thick up close in 3D. Keep them thin.
+ * 3D links are plain GL lines (link width 0): no cylinder geometry at all.
+ * The constant lives here so the renderer passes one stable value.
  */
-const LINK_WIDTH_3D: Record<EdgeType, number> = {
-  explicit: 0.35,
-  lexical: 0.25,
-  semantic: 0.25,
-  weak: 0.15,
-};
-
-export function linkWidth3D(link: { type?: unknown }): number {
-  switch (link.type) {
-    case "explicit":
-      return LINK_WIDTH_3D.explicit;
-    case "lexical":
-      return LINK_WIDTH_3D.lexical;
-    case "semantic":
-      return LINK_WIDTH_3D.semantic;
-    case "weak":
-      return LINK_WIDTH_3D.weak;
-    default:
-      return LINK_WIDTH_3D.lexical;
-  }
-}
+export const LINK_WIDTH_3D = 0;
 
 /** Hoisted dash patterns (finding 1): stable references, never re-allocated. */
 export const SEMANTIC_DASH: number[] = [4, 4];
@@ -218,19 +198,6 @@ export function linkColorFor({
   return withAlpha(base, normalAlpha);
 }
 
-/** Subtle directional particles ride explicit links only, and only in motion. */
-export const EXPLICIT_PARTICLE_COUNT = 2;
-
-export function directionalParticleCountFor({
-  type,
-  motion,
-}: {
-  type: unknown;
-  motion: boolean;
-}): number {
-  return motion && type === "explicit" ? EXPLICIT_PARTICLE_COUNT : 0;
-}
-
 /** Node id at a link endpoint, whether the library resolved it to an object or not. */
 export function endpointId(endpoint: ForceNode | string | undefined): string | null {
   if (typeof endpoint === "string") {
@@ -266,7 +233,7 @@ export function focusNeighbourIds({
   return neighbours;
 }
 
-export const TOP_LABEL_COUNT = 6;
+export const TOP_LABEL_COUNT = 3;
 
 /**
  * Node ids to frame when fitting: the largest connected component, trimmed
@@ -452,25 +419,6 @@ export function placeLabels({
   return result;
 }
 
-/**
- * Vertical stagger slot for a 3D label by degree rank, so the top nodes'
- * labels do not all sit on the same horizontal line: ranks cycle through
- * five slots (-2..2 label heights), so adjacent ranks never share a slot.
- */
-export function labelStaggerForRank({
-  rank,
-  labelHeight,
-  radius,
-}: {
-  rank: number;
-  labelHeight: number;
-  radius: number;
-}): number {
-  const slots = [-2, -1, 0, 1, 2] as const;
-  const slot = slots[((rank % slots.length) + slots.length) % slots.length] ?? 0;
-  return slot * (labelHeight * 0.9 + radius * 0.6);
-}
-
 /** Shorten a title for a floating label; titles are data, never markup. */
 export function truncateLabel(title: string, maxLength = 28): string {
   const trimmed = title.trim();
@@ -483,11 +431,6 @@ export function truncateLabel(title: string, maxLength = 28): string {
 /** 2D node radius in graph units, matching the library's default drawing. */
 export function nodeRadius2D({ val, nodeRelSize }: { val: number; nodeRelSize: number }): number {
   return Math.sqrt(Math.max(0, val)) * nodeRelSize;
-}
-
-/** 3D node radius in world units, matching the library's default sphere. */
-export function nodeRadius3D({ val, nodeRelSize }: { val: number; nodeRelSize: number }): number {
-  return Math.cbrt(Math.max(0, val)) * nodeRelSize;
 }
 
 /** Deterministic seed position per node id, so first paint is stable. */

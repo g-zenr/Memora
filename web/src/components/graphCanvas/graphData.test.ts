@@ -2,15 +2,14 @@ import { describe, expect, it } from "vitest";
 import { degreesByNodeId, resolveEdges } from "../../domain/graph.js";
 import type { GraphNode, GraphPayload } from "../../domain/types.js";
 import {
+  LINK_WIDTH_3D,
   LEXICAL_DASH,
   SEMANTIC_DASH,
   WEAK_DASH,
   arrowColorFor,
   arrowLengthFor,
-  directionalParticleCountFor,
   endpointId,
   focusNeighbourIds,
-  labelStaggerForRank,
   labelledNodeIds,
   mainClusterNodeIds,
   placeLabels,
@@ -18,9 +17,7 @@ import {
   linkColorFor,
   linkLineDash,
   linkWidth2D,
-  linkWidth3D,
   nodeRadius2D,
-  nodeRadius3D,
   nodeVal,
   parseHexColor,
   reconcileForceData,
@@ -55,13 +52,12 @@ const payload: GraphPayload = {
 };
 
 describe("stable accessors (finding 1)", () => {
-  it("linkWidth3D is thin — far below the 2D pixel widths (fix b)", () => {
+  it("3D links are plain GL lines (width 0); 2D links stay thin", () => {
+    expect(LINK_WIDTH_3D).toBe(0);
     for (const type of ["explicit", "lexical", "semantic", "weak"] as const) {
-      expect(linkWidth3D({ type }), type).toBeLessThan(1);
-      expect(linkWidth3D({ type }), type).toBeLessThan(linkWidth2D({ type }));
+      expect(linkWidth2D({ type }), type).toBeLessThanOrEqual(1);
+      expect(linkWidth2D({ type }), type).toBeGreaterThan(0);
     }
-    expect(linkWidth3D({ type: "explicit" })).toBe(0.35);
-    expect(linkWidth3D({ type: "nonsense" })).toBeGreaterThan(0);
   });
 
   it("linkColor and nodeVal are the shared module-level functions", () => {
@@ -126,7 +122,7 @@ describe("stable accessors (finding 1)", () => {
   });
 });
 
-describe("focus, labels and particles", () => {
+describe("focus and labels", () => {
   const degreesMap = degreesByNodeId(payload);
   const nodesWithDegree = payload.nodes.map((n) => ({
     id: n.id,
@@ -247,21 +243,6 @@ describe("focus, labels and particles", () => {
     }
   });
 
-  it("labelStaggerForRank gives adjacent ranks distinct slots and cycles every five", () => {
-    const offsets = [0, 1, 2, 3, 4].map((rank) =>
-      labelStaggerForRank({ rank, labelHeight: 20, radius: 5 }),
-    );
-    expect(new Set(offsets).size).toBe(5);
-    expect(labelStaggerForRank({ rank: 5, labelHeight: 20, radius: 5 })).toBe(offsets[0]);
-    expect(labelStaggerForRank({ rank: -1, labelHeight: 20, radius: 5 })).toBe(offsets[4]);
-  });
-
-  it("particles ride explicit links only, and only with motion on", () => {
-    expect(directionalParticleCountFor({ type: "explicit", motion: true })).toBeGreaterThan(0);
-    expect(directionalParticleCountFor({ type: "semantic", motion: true })).toBe(0);
-    expect(directionalParticleCountFor({ type: "explicit", motion: false })).toBe(0);
-  });
-
   it("link colours are translucent, bright on focus links, faint elsewhere", () => {
     expect(linkColorFor({ type: "explicit", hasFocus: false, highlighted: false })).toBe(
       "rgba(157,180,214,0.38)",
@@ -276,12 +257,9 @@ describe("focus, labels and particles", () => {
     expect(parseHexColor("#xyz")).toBeNull();
   });
 
-  it("node radii grow with degree in both dimensions", () => {
+  it("2D node radii grow with degree", () => {
     expect(nodeRadius2D({ val: 9, nodeRelSize: 4 })).toBe(12);
-    expect(nodeRadius3D({ val: 8, nodeRelSize: 4 })).toBe(8);
-    expect(nodeRadius3D({ val: 27, nodeRelSize: 4 })).toBeGreaterThan(
-      nodeRadius3D({ val: 1, nodeRelSize: 4 }),
-    );
+    expect(nodeRadius2D({ val: 1, nodeRelSize: 4 })).toBe(4);
   });
 });
 

@@ -36,7 +36,7 @@ body {
 .app {
   position: fixed;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 42%, #0b0e13 0%, #050608 55%, #020304 100%);
+  background: #050608;
 }
 
 .graph-canvas {
@@ -49,7 +49,7 @@ body {
   cursor: grabbing;
 }
 
-/* ---------- top bar: title | centred search | motion ---------- */
+/* ---------- top bar: centred search | Add files + Settings ---------- */
 
 .top-bar {
   position: fixed;
@@ -58,34 +58,12 @@ body {
   right: 0;
   z-index: 7;
   display: grid;
-  grid-template-columns: minmax(110px, 1fr) minmax(0, 560px) minmax(110px, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
   background: linear-gradient(to bottom, rgba(4, 5, 7, 0.9) 0%, rgba(4, 5, 7, 0) 100%);
   pointer-events: none;
-}
-
-.brand {
-  display: flex;
-  flex-direction: column;
-  justify-self: start;
-  pointer-events: none;
-  line-height: 1.15;
-}
-
-.brand-title {
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.22em;
-  color: #f2f3f5;
-}
-
-.brand-sub {
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #7d8590;
 }
 
 .search-box {
@@ -94,7 +72,7 @@ body {
   align-items: center;
   gap: 10px;
   justify-self: center;
-  width: 100%;
+  width: min(560px, 100%);
   pointer-events: auto;
 }
 
@@ -194,33 +172,7 @@ button:focus-visible {
   outline-offset: 1px;
 }
 
-/* Motion pill: always visible in the top bar, unmistakable when off. */
-.motion-toggle {
-  justify-self: end;
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(17, 20, 25, 0.88);
-  border: 1px solid #3a4049;
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.motion-toggle[aria-pressed="true"] {
-  background: #e8eaee;
-  color: #101216;
-  border-color: #e8eaee;
-}
-
-.motion-toggle--off {
-  border-style: dashed;
-  color: #ffb26b;
-}
-
-/* ---------- filter panel (collapsible, top-left) ---------- */
+/* ---------- settings panel (closed by default, top-left) ---------- */
 
 .filter-dock {
   position: fixed;
@@ -234,13 +186,10 @@ button:focus-visible {
   max-width: calc(100vw - 24px);
 }
 
-.filters-toggle {
-  background: rgba(13, 16, 21, 0.92);
-  border: 1px solid #2b3038;
-  border-radius: 999px;
-  padding: 5px 13px;
-  font-size: 12px;
-  font-weight: 600;
+/* The panel stays mounted while closed so its hooks keep working; the
+   hidden attribute (not the .filter-panel display) decides visibility. */
+.filter-panel[hidden] {
+  display: none;
 }
 
 .filter-panel {
@@ -311,7 +260,6 @@ button:focus-visible {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  box-shadow: 0 0 6px currentColor;
 }
 
 /* ---------- floating zoom (bottom-right) and stats (bottom-left) ---------- */
@@ -342,25 +290,15 @@ button:focus-visible {
   background: #22262e;
 }
 
-.stats-line {
-  position: fixed;
-  left: 12px;
-  bottom: 12px;
-  z-index: 6;
+/* Counts live quietly in the settings-panel footer, not on screen. */
+.panel-counts {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  align-items: center;
-  max-width: calc(100vw - 220px);
-  background: rgba(13, 16, 21, 0.85);
-  border: 1px solid #262b33;
-  border-radius: 999px;
-  padding: 6px 14px;
+  gap: 12px;
   color: #9aa3ae;
   font-size: 12px;
 }
 
-.stats-line span[data-testid] {
+.panel-counts span[data-testid] {
   color: #e8eaee;
   font-weight: 700;
 }
@@ -518,39 +456,15 @@ button:focus-visible {
 
 /* ---------- small viewports: nothing falls off screen ---------- */
 
-@media (max-width: 980px) {
-  .brand-sub {
-    display: none;
-  }
-
-  .semantic-note {
-    display: none;
-  }
-
-  .stats-line {
-    max-width: calc(100vw - 24px);
-    bottom: 58px;
-  }
-}
-
 @media (max-width: 640px) {
   .top-bar {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
     padding: 8px 10px;
   }
 
-  .brand-title {
-    font-size: 12px;
-    letter-spacing: 0.14em;
-  }
-
   .match-count {
     display: none;
-  }
-
-  .motion-toggle {
-    padding: 5px 10px;
   }
 
   .filter-dock {
@@ -581,7 +495,8 @@ button:focus-visible {
   pointer-events: auto;
 }
 
-.add-files-btn {
+.add-files-btn,
+.settings-btn {
   display: inline-flex;
   align-items: center;
   background: rgba(17, 20, 25, 0.88);
@@ -592,7 +507,8 @@ button:focus-visible {
   font-weight: 600;
 }
 
-.add-files-btn:hover {
+.add-files-btn:hover,
+.settings-btn:hover {
   border-color: #8fdcf5;
   color: #fff;
 }
@@ -812,13 +728,8 @@ button:disabled {
     width: auto;
   }
 
-  .add-files-btn {
+  .add-files-btn,
+  .settings-btn {
     padding: 5px 10px;
-  }
-}
-
-@media (max-width: 480px) {
-  .brand {
-    display: none;
   }
 }

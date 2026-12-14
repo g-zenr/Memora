@@ -20,6 +20,7 @@ import {
   AUTO_ROTATE_RESUME_DELAY_MS,
   applyViewOffsetToCamera,
   autoRotateResumeAt,
+  canvasSafeInsets,
   controlsTarget,
   fitPaddingPx,
   fitTransform2D,
@@ -28,10 +29,12 @@ import {
   isAutoRotateActive,
   isLayoutSettled,
   isOrbitControlsLike,
-  layoutDiagonal,
+  safeRect,
   scaledCameraPosition,
   viewOffsetForSafeRect,
 } from "./graphCanvas/camera.js";
+import { clusterDriftBounds } from "./graphCanvas/motion.js";
+import type { DriftBounds } from "./graphCanvas/motion.js";
 import {
   NODE_REL_SIZE_2D,
   focusNeighbourIds as computeFocusNeighbourIds,
@@ -54,6 +57,19 @@ export type GraphCanvasHandle = {
   focusNode: (nodeId: string) => void;
 };
 
+/**
+ * On-demand test/debug view of the canvas, filled in by GraphCanvas and
+ * read by App for window.memoraDebug. Both getters compute from live refs
+ * at call time (never per frame, never via React state): screenPositions
+ * maps each visible node id to its CSS-pixel position relative to the
+ * canvas (2D view; empty in 3D), mainClusterIds lists the framed nodes
+ * Fit uses.
+ */
+export type GraphCanvasDebugInfo = {
+  screenPositions: () => Record<string, { x: number; y: number }>;
+  mainClusterIds: () => string[];
+};
+
 export type GraphCanvasProps = {
   payload: GraphPayload;
   view: ViewState;
@@ -67,6 +83,8 @@ export type GraphCanvasProps = {
    * hold current positions. App reads this for window.memoraDebug.
    */
   positionsRef: MutableRefObject<Map<string, NodePosition>>;
+  /** Optional sink for the on-demand debug view (see GraphCanvasDebugInfo). */
+  debugRef?: MutableRefObject<GraphCanvasDebugInfo | null>;
   onSelectNode: (nodeId: string | null) => void;
   /**
    * Optional precomputed derivations from App (finding 10). App already
@@ -112,6 +130,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     matchIds,
     hasQuery,
     positionsRef,
+    debugRef,
     onSelectNode,
     degrees,
     visibleNodeList,
@@ -127,6 +146,25 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const graphDataRef = useRef<GraphData>(graphData);
   const [webglAvailable] = useState<boolean>(() => isWebGLAvailable());
   const effectiveIs3D = view.is3D && webglAvailable;
+  // Auto-framing state, all in refs (the watcher interval below must never
+  // cause per-frame React renders): once the user pans/zooms the camera is
+  // theirs and auto-fit stops; programmatic fits are ignored as user input
+  // for a short window; the drift bound is frozen once the layout settles
+  // so it stops following (ratcheting with) the spreading positions.
+  const userInteractedRef = useRef(false);
+  const programmaticFitUntilRef = useRef(0);
+  const hasFittedRef = useRef(false);
+  const frozenDriftBoundsRef = useRef<DriftBounds | null>(null);
+  const [frozenDriftBounds, setFrozenDriftBounds] = useState<DriftBounds | null>(null);
+  const onCameraInteraction = useCallback((): void => {
+    // The 2D library also fires onZoom for its own initial zoom-to-fit and
+    // for our programmatic fit transitions; only a later, unprompted zoom
+    // is the user taking the camera.
+    if (!hasFittedRef.current || Date.now() < programmaticFitUntilRef.current) {
+      return;
+    }
+    userInteractedRef.current = true;
+  }, []);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const onHoverNode = useCallback((nodeId: string | null): void => {
     setHoveredId((previous) => (previous === nodeId ? previous : nodeId));
@@ -136,16 +174,41 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     () => computeFocusNeighbourIds({ links: graphData.links, focusId }),
     [graphData, focusId],
   );
-  // 2D labels follow hover live; 3D label sprites rebuild only on selection,
-  // so their labelled set excludes the hovered node (it gets the tooltip).
+  // 2D labels follow hover live (a handful of top-degree nodes plus focus).
   const labelledIds2D = useMemo(
     () => labelledNodeIds({ nodes: graphData.nodes, focusId }),
     [graphData, focusId],
   );
-  const labelledIds3D = useMemo(
-    () => labelledNodeIds({ nodes: graphData.nodes, focusId: selectedId }),
-    [graphData, selectedId],
-  );
+
+  // Debug view for window.memoraDebug: getters read live refs when called,
+  // so they cost nothing per frame and never trigger a React render.
+  useEffect(() => {
+    if (debugRef === undefined) {
+      return;
+    }
+    debugRef.current = {
+      screenPositions: () => {
+        const fg = effectiveIs3D ? undefined : fg2Ref.current;
+        if (fg === undefined) {
+          return {};
+        }
+        const out: Record<string, { x: number; y: number }> = {};
+        for (const node of graphDataRef.current.nodes) {
+          if (typeof node.id !== "string") {
+            continue;
+          }
+          const screen = fg.graph2ScreenCoords(node.x ?? 0, node.y ?? 0);
+          out[node.id] = { x: screen.x, y: screen.y };
+        }
+        return out;
+      },
+      mainClusterIds: () =>
+        [...mainClusterNodeIds(graphDataRef.current)].sort((a, b) => a.localeCompare(b)),
+    };
+    return () => {
+      debugRef.current = null;
+    };
+  }, [debugRef, effectiveIs3D]);
 
   const {
     showExplicit,
@@ -239,6 +302,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       }
       applyViewOffsetToCamera(fg.camera(), viewOffsetForSafeRect({ width, height }));
       fg.zoomToFit(0, fitPaddingPx({ width, height }), nodeFilter);
+      hasFittedRef.current = true;
+      programmaticFitUntilRef.current = Date.now() + 1000;
       return true;
     }
     const fg2 = fg2Ref.current;
@@ -259,11 +324,16 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     }
     fg2.centerAt(transform.center.x, transform.center.y, 600);
     fg2.zoom(transform.zoom, 600);
+    hasFittedRef.current = true;
+    // 600 ms transition plus margin: zoom events from this move are not
+    // user input.
+    programmaticFitUntilRef.current = Date.now() + 1000;
     return true;
   }, [effectiveIs3D, width, height]);
 
   const zoomBy = useCallback(
     (factor: number): void => {
+      userInteractedRef.current = true;
       if (effectiveIs3D) {
         const fg = fg3Ref.current;
         if (fg === undefined) {
@@ -296,6 +366,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       if (position === undefined) {
         return;
       }
+      // A search-driven camera move is the user taking the camera too.
+      userInteractedRef.current = true;
       if (effectiveIs3D) {
         const fg = fg3Ref.current;
         if (fg === undefined) {
@@ -368,6 +440,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     }
     const onStart = (): void => {
       interacting = true;
+      userInteractedRef.current = true;
       if (timer !== undefined) {
         window.clearTimeout(timer);
         timer = undefined;
@@ -405,40 +478,132 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     }
   }, [motion, effectiveIs3D]);
 
-  // Fit the whole graph once per mode/first-data (fix a): fitting on a
-  // fixed early timer caught the still-compact seeded cloud, so the force
-  // layout then expanded around a camera sitting inside it. Instead watch
-  // the layout spread and fit once it settles (bounded wait as a fallback).
+  // Framing watcher (refs only, no per-frame React renders): the single
+  // early fit used to frame the still-spreading seeded cloud, and the
+  // layout then expanded around that camera until nodes left the safe
+  // rect (behind the top bar, off the bottom). Instead, while the user
+  // has not taken the camera:
+  //   - fit promptly once the spread settles for a few samples (as before),
+  //   - re-fit whenever the framed cluster would leave the safe rect,
+  //   - freeze the drift bound once the spread is stable over a long
+  //     window (30 s fallback), so the bound stops following the spread;
+  //     the renderers apply the frozen bound from that point on.
   const hasNodes = graphData.nodes.length > 0;
   useEffect(() => {
     if (!hasNodes) {
       return;
     }
+    const SETTLE_WINDOW_MS = 8000;
+    const FREEZE_FALLBACK_MS = 30000;
     let lastDiagonal: number | undefined;
     let stableSamples = 0;
     let elapsedMs = 0;
+    const history: { at: number; diagonal: number; cx: number; cy: number }[] = [];
     const timer = setInterval(() => {
-      const nodes = graphDataRef.current.nodes;
+      const { nodes, links } = graphDataRef.current;
       if (nodes.length === 0) {
         return;
       }
-      const diagonal = layoutDiagonal(nodes);
+      elapsedMs += 250;
+      const framedIds = mainClusterNodeIds({ nodes, links });
+      let minX = Number.POSITIVE_INFINITY;
+      let minY = Number.POSITIVE_INFINITY;
+      let maxX = Number.NEGATIVE_INFINITY;
+      let maxY = Number.NEGATIVE_INFINITY;
+      let cx = 0;
+      let cy = 0;
+      let framedCount = 0;
+      for (const node of nodes) {
+        if (!framedIds.has(node.id)) {
+          continue;
+        }
+        framedCount += 1;
+        cx += node.x;
+        cy += node.y;
+        minX = Math.min(minX, node.x);
+        maxX = Math.max(maxX, node.x);
+        minY = Math.min(minY, node.y);
+        maxY = Math.max(maxY, node.y);
+      }
+      if (framedCount === 0) {
+        return;
+      }
+      cx /= framedCount;
+      cy /= framedCount;
+      const diagonal = Math.hypot(maxX - minX, maxY - minY);
+      history.push({ at: elapsedMs, diagonal, cx, cy });
+      for (;;) {
+        const oldestSample = history[0];
+        if (oldestSample === undefined || oldestSample.at >= elapsedMs - SETTLE_WINDOW_MS - 250) {
+          break;
+        }
+        history.shift();
+      }
       if (lastDiagonal !== undefined && isLayoutSettled(lastDiagonal, diagonal)) {
         stableSamples += 1;
       } else {
         stableSamples = 0;
       }
       lastDiagonal = diagonal;
-      elapsedMs += 250;
-      // Wait for a genuinely settled layout (several stable samples, and at
-      // least ~2.5 s in) so the fit frames the layout the user will see, not
-      // the still-contracting seeded cloud; 8 s is the bounded fallback.
-      if (((stableSamples >= 4 && elapsedMs >= 2500) || elapsedMs >= 8000) && fitGraph()) {
-        clearInterval(timer);
+
+      const mayAutoFit =
+        !userInteractedRef.current && Date.now() >= programmaticFitUntilRef.current;
+      let fittedNow = false;
+      if (mayAutoFit && !effectiveIs3D) {
+        const fg = fg2Ref.current;
+        if (fg !== undefined) {
+          const rect = safeRect({ width, height, insets: canvasSafeInsets({ width, height }) });
+          let outside = false;
+          for (const node of nodes) {
+            if (!framedIds.has(node.id)) {
+              continue;
+            }
+            const screen = fg.graph2ScreenCoords(node.x ?? 0, node.y ?? 0);
+            if (
+              screen.x < rect.x ||
+              screen.x > rect.x + rect.width ||
+              screen.y < rect.y ||
+              screen.y > rect.y + rect.height
+            ) {
+              outside = true;
+              break;
+            }
+          }
+          if (outside) {
+            fittedNow = fitGraph();
+          }
+        }
+      }
+      // Prompt first fit, as before: several stable samples and at least
+      // ~2.5 s in, with an 8 s bounded fallback.
+      if (
+        !fittedNow &&
+        mayAutoFit &&
+        !hasFittedRef.current &&
+        ((stableSamples >= 4 && elapsedMs >= 2500) || elapsedMs >= 8000)
+      ) {
+        fittedNow = fitGraph();
+      }
+      if (frozenDriftBoundsRef.current === null) {
+        const oldest = history[0];
+        const settledLong =
+          oldest !== undefined &&
+          elapsedMs - oldest.at >= SETTLE_WINDOW_MS &&
+          diagonal > 0 &&
+          Math.abs(diagonal - oldest.diagonal) / diagonal < 0.02 &&
+          Math.hypot(cx - oldest.cx, cy - oldest.cy) <= Math.max(5, diagonal * 0.02);
+        if (settledLong || elapsedMs >= FREEZE_FALLBACK_MS) {
+          const bounds = clusterDriftBounds(graphDataRef.current);
+          frozenDriftBoundsRef.current = bounds;
+          setFrozenDriftBounds(bounds);
+          if (!fittedNow && mayAutoFit) {
+            fitGraph();
+          }
+        }
       }
     }, 250);
     return () => clearInterval(timer);
-  }, [fitGraph, hasNodes]);
+  }, [fitGraph, hasNodes, effectiveIs3D, width, height]);
 
   const renderer2D = (
     <Suspense fallback={EMPTY_CANVAS}>
@@ -455,6 +620,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         focusNeighbourIds={focusNeighbourIds}
         labelledIds={labelledIds2D}
         fgRef={fg2Ref}
+        frozenDriftBounds={frozenDriftBounds}
+        onCameraInteraction={onCameraInteraction}
         onSelectNode={onSelectNode}
         onHoverNode={onHoverNode}
       />
@@ -473,8 +640,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         matchIds={matchIds}
         focusId={focusId}
         focusNeighbourIds={focusNeighbourIds}
-        labelledIds={labelledIds3D}
         fgRef={fg3Ref}
+        frozenDriftBounds={frozenDriftBounds}
         onSelectNode={onSelectNode}
         onHoverNode={onHoverNode}
       />

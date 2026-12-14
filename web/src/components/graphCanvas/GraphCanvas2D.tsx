@@ -6,7 +6,6 @@ import {
   NODE_REL_SIZE_2D,
   arrowColorFor,
   arrowLengthFor,
-  directionalParticleCountFor,
   endpointId,
   linkColorFor,
   linkLineDash,
@@ -18,7 +17,6 @@ import {
   truncateLabel,
 } from "./graphData.js";
 import type { ForceLink, ForceNode, GraphData } from "./graphData.js";
-import { canvasGlowSpriteFor } from "./glow.js";
 import {
   CHARGE_STRENGTH,
   clusterDriftBounds,
@@ -26,7 +24,8 @@ import {
   engineSettingsForMotion,
   setChargeStrength,
 } from "./motion.js";
-import type { DriftForce } from "./motion.js";
+import type { DriftBounds, DriftForce } from "./motion.js";
+import { useCappedAnimation } from "./useCappedAnimation.js";
 
 export type GraphCanvas2DProps = {
   graphData: GraphData;
@@ -41,6 +40,10 @@ export type GraphCanvas2DProps = {
   focusNeighbourIds: ReadonlySet<string>;
   labelledIds: ReadonlySet<string>;
   fgRef: MutableRefObject<ForceGraphMethods<ForceNode, ForceLink> | undefined>;
+  /** Drift bound frozen at layout settle; null until then (bound follows data). */
+  frozenDriftBounds: DriftBounds | null;
+  /** Fired on every library zoom/pan event; the parent decides if it is user input. */
+  onCameraInteraction: () => void;
   onSelectNode: (nodeId: string | null) => void;
   onHoverNode: (nodeId: string | null) => void;
 };
@@ -68,13 +71,12 @@ function paintNodePointerArea(
 }
 
 /**
- * 2D renderer. The library draws cores/links; a screen-space overlay
- * (onRenderFramePost) adds cached halo sprites, resolved core colours, a
- * bright ring on the focus node, and text labels for labelled nodes. The
- * drift force and explicit-link particles keep 2D alive exactly like 3D.
- * Redraw never auto-pauses: with the engine stopped (motion off) the
- * library only refreshes its pointer-picking shadow canvas on redraws,
- * so pausing would leave picking stale after zoom/fit and break dragging.
+ * 2D renderer, deliberately plain: the library draws filled circles and
+ * thin lines; a screen-space overlay (onRenderFramePost) adds only the
+ * few floating labels. No halos, no link particles. The drift force
+ * keeps nodes moving forever while Motion is on, and useCappedAnimation
+ * steps the whole library (simulation tick + redraw) at ~30 fps,
+ * stopping entirely while the tab is hidden or unfocused.
  */
 export default function GraphCanvas2D({
   graphData,
@@ -89,9 +91,18 @@ export default function GraphCanvas2D({
   focusNeighbourIds,
   labelledIds,
   fgRef,
+  frozenDriftBounds,
+  onCameraInteraction,
   onSelectNode,
   onHoverNode,
 }: GraphCanvas2DProps) {
+  useCappedAnimation(fgRef);
+
+  const customNodeColor = useCallback(
+    (node: NodeObject<ForceNode>): string =>
+      resolveNodeColor({ node, selectedId, hasQuery, matchIds, focusId, focusNeighbourIds }),
+    [selectedId, hasQuery, matchIds, focusId, focusNeighbourIds],
+  );
   const customLinkColor = useCallback(
     (link: LinkObject<ForceNode, ForceLink>): string => {
       const highlighted =
@@ -106,23 +117,6 @@ export default function GraphCanvas2D({
     },
     [focusId],
   );
-  const customLinkWidth = useCallback(
-    (link: LinkObject<ForceNode, ForceLink>): number => {
-      const base = linkWidth2D(link);
-      if (focusId === null) {
-        return base;
-      }
-      const highlighted =
-        endpointId(link.source) === focusId || endpointId(link.target) === focusId;
-      return highlighted ? base * 1.8 : base * 0.6;
-    },
-    [focusId],
-  );
-  const particleCount = useCallback(
-    (link: LinkObject<ForceNode, ForceLink>): number =>
-      directionalParticleCountFor({ type: link.type, motion }),
-    [motion],
-  );
   const arrowLength = useCallback(
     (link: LinkObject<ForceNode, ForceLink>): number =>
       arrowLengthFor({ showArrows, type: link.type, explicitLength: 5 }),
@@ -134,10 +128,11 @@ export default function GraphCanvas2D({
     [showArrows],
   );
 
-  // Screen-space overlay drawn after the library's own frame: cached halo
-  // sprites, the resolved core colour, a focus ring and floating labels.
+  // Labels in screen space, de-overlapped greedily (placeLabels): the
+  // focus node first, then by degree, so top nodes close together no
+  // longer print on top of each other. Text is drawn, never markup.
   // (nodeCanvasObject does not fire through this library's React wrapper,
-  // so the overlay lives in onRenderFramePost instead.)
+  // so labels live in onRenderFramePost instead.)
   const drawFramePost = useCallback(
     (ctx: CanvasRenderingContext2D, globalScale: number): void => {
       const fg = fgRef.current;
@@ -146,93 +141,6 @@ export default function GraphCanvas2D({
       }
       const centre = fg.screen2GraphCoords(width / 2, height / 2);
       const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-      ctx.save();
-      // Draw in graph coordinates under an explicit transform (the ctx
-      // state left by the library's own paint is not relied upon).
-      ctx.setTransform(
-        globalScale * dpr,
-        0,
-        0,
-        globalScale * dpr,
-        (width / 2 - centre.x * globalScale) * dpr,
-        (height / 2 - centre.y * globalScale) * dpr,
-      );
-      ctx.globalCompositeOperation = "lighter";
-      for (const node of graphData.nodes) {
-        const id = typeof node.id === "string" ? node.id : null;
-        const dimmed =
-          focusId !== null &&
-          id !== null &&
-          id !== focusId &&
-          !focusNeighbourIds.has(id) &&
-          id !== selectedId;
-        const color = resolveNodeColor({
-          node,
-          selectedId,
-          hasQuery,
-          matchIds,
-          focusId,
-          focusNeighbourIds,
-        });
-        const radius = Math.max(
-          1.2,
-          nodeRadius2D({ val: node.val ?? 1, nodeRelSize: NODE_REL_SIZE }),
-        );
-        ctx.globalAlpha = dimmed ? 0.18 : 0.85;
-        const halo = canvasGlowSpriteFor(color);
-        if (halo !== null) {
-          const diameter = radius * 3.4;
-          ctx.drawImage(
-            halo,
-            (node.x ?? 0) - diameter / 2,
-            (node.y ?? 0) - diameter / 2,
-            diameter,
-            diameter,
-          );
-        }
-      }
-      ctx.globalCompositeOperation = "source-over";
-      for (const node of graphData.nodes) {
-        const id = typeof node.id === "string" ? node.id : null;
-        const isFocus = id !== null && (id === focusId || id === selectedId);
-        const dimmed =
-          focusId !== null &&
-          id !== null &&
-          id !== focusId &&
-          !focusNeighbourIds.has(id) &&
-          id !== selectedId;
-        const color = resolveNodeColor({
-          node,
-          selectedId,
-          hasQuery,
-          matchIds,
-          focusId,
-          focusNeighbourIds,
-        });
-        const radius = Math.max(
-          1.2,
-          nodeRadius2D({ val: node.val ?? 1, nodeRelSize: NODE_REL_SIZE }),
-        );
-        const x = node.x ?? 0;
-        const y = node.y ?? 0;
-        ctx.globalAlpha = dimmed ? 0.55 : 1;
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, 2 * Math.PI, false);
-        ctx.fillStyle = color;
-        ctx.fill();
-        if (isFocus) {
-          ctx.beginPath();
-          ctx.arc(x, y, radius + 2.5 / globalScale, 0, 2 * Math.PI, false);
-          ctx.strokeStyle = "rgba(244,242,238,0.9)";
-          ctx.lineWidth = 1.4 / globalScale;
-          ctx.stroke();
-        }
-      }
-      ctx.restore();
-
-      // Labels in screen space, de-overlapped greedily (placeLabels): the
-      // focus node first, then by degree, so top nodes close together no
-      // longer print on top of each other. Text is drawn, never markup.
       const labelled = graphData.nodes
         .filter((node) => typeof node.id === "string" && labelledIds.has(node.id))
         .sort((a, b) => {
@@ -240,63 +148,53 @@ export default function GraphCanvas2D({
           const bFocus = b.id === focusId || b.id === selectedId ? 0 : 1;
           return aFocus - bFocus || b.degree - a.degree || String(a.id).localeCompare(String(b.id));
         });
-      if (labelled.length > 0) {
-        ctx.save();
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.font = "600 12px system-ui, sans-serif";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        const labelHeight = 14;
-        const items = labelled.map((node) => {
-          const label = truncateLabel(node.title);
-          const radiusPx =
-            Math.max(1.2, nodeRadius2D({ val: node.val ?? 1, nodeRelSize: NODE_REL_SIZE })) *
-            globalScale;
-          const screenX = ((node.x ?? 0) - centre.x) * globalScale + width / 2 + radiusPx + 5;
-          const screenY = ((node.y ?? 0) - centre.y) * globalScale + height / 2;
-          return {
-            id: String(node.id),
-            node,
-            label,
-            x: screenX,
-            y: screenY - labelHeight / 2,
-            width: ctx.measureText(label).width,
-            height: labelHeight,
-          };
-        });
-        const placements = placeLabels({ items, viewportWidth: width, viewportHeight: height });
-        for (const item of items) {
-          const placement = placements.get(item.id);
-          if (placement === undefined) {
-            continue;
-          }
-          const node = item.node;
-          const id = typeof node.id === "string" ? node.id : null;
-          const dimmed =
-            focusId !== null &&
-            id !== null &&
-            id !== focusId &&
-            !focusNeighbourIds.has(id) &&
-            id !== selectedId;
-          ctx.globalAlpha = dimmed ? 0.55 : 0.94;
-          ctx.fillStyle = "rgba(238,238,232,0.94)";
-          ctx.fillText(item.label, placement.x, placement.y + labelHeight / 2);
-        }
-        ctx.restore();
+      if (labelled.length === 0) {
+        return;
       }
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.font = "600 12px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const labelHeight = 14;
+      const items = labelled.map((node) => {
+        const label = truncateLabel(node.title);
+        const radiusPx =
+          Math.max(1.2, nodeRadius2D({ val: node.val ?? 1, nodeRelSize: NODE_REL_SIZE })) *
+          globalScale;
+        const screenX = ((node.x ?? 0) - centre.x) * globalScale + width / 2 + radiusPx + 5;
+        const screenY = ((node.y ?? 0) - centre.y) * globalScale + height / 2;
+        return {
+          id: String(node.id),
+          node,
+          label,
+          x: screenX,
+          y: screenY - labelHeight / 2,
+          width: ctx.measureText(label).width,
+          height: labelHeight,
+        };
+      });
+      const placements = placeLabels({ items, viewportWidth: width, viewportHeight: height });
+      for (const item of items) {
+        const placement = placements.get(item.id);
+        if (placement === undefined) {
+          continue;
+        }
+        const node = item.node;
+        const id = typeof node.id === "string" ? node.id : null;
+        const dimmed =
+          focusId !== null &&
+          id !== null &&
+          id !== focusId &&
+          !focusNeighbourIds.has(id) &&
+          id !== selectedId;
+        ctx.globalAlpha = dimmed ? 0.55 : 0.94;
+        ctx.fillStyle = "rgba(238,238,232,0.94)";
+        ctx.fillText(item.label, placement.x, placement.y + labelHeight / 2);
+      }
+      ctx.restore();
     },
-    [
-      fgRef,
-      graphData,
-      width,
-      height,
-      selectedId,
-      hasQuery,
-      matchIds,
-      focusId,
-      focusNeighbourIds,
-      labelledIds,
-    ],
+    [fgRef, graphData, width, height, selectedId, focusId, focusNeighbourIds, labelledIds],
   );
 
   const onNodeClick = useCallback(
@@ -335,12 +233,12 @@ export default function GraphCanvas2D({
     driftForceRef.current ??= createDriftForce();
     const force = driftForceRef.current;
     fg.d3Force("memoraDrift", force);
-    force.setBounds?.(clusterDriftBounds(graphData));
+    force.setBounds?.(frozenDriftBounds ?? clusterDriftBounds(graphData));
     force.initialize?.(graphData.nodes);
     return () => {
       fg.d3Force("memoraDrift", null);
     };
-  }, [fgRef, motion, graphData]);
+  }, [fgRef, motion, graphData, frozenDriftBounds]);
 
   const engine = engineSettingsForMotion(motion);
 
@@ -353,21 +251,18 @@ export default function GraphCanvas2D({
       backgroundColor="rgba(0,0,0,0)"
       nodeRelSize={NODE_REL_SIZE}
       nodeVal={nodeVal}
+      nodeColor={customNodeColor}
       nodeLabel={(node: NodeObject<ForceNode>): string =>
         typeof node.title === "string" ? node.title : ""
       }
       onRenderFramePost={drawFramePost}
       nodePointerAreaPaint={paintNodePointerArea}
       linkColor={customLinkColor}
-      linkWidth={customLinkWidth}
+      linkWidth={linkWidth2D}
       linkLineDash={linkLineDash}
       linkDirectionalArrowLength={arrowLength}
       linkDirectionalArrowRelPos={0.9}
       linkDirectionalArrowColor={arrowColor}
-      linkDirectionalParticles={particleCount}
-      linkDirectionalParticleSpeed={0.004}
-      linkDirectionalParticleWidth={2.6}
-      linkDirectionalParticleColor="#cfe6ff"
       autoPauseRedraw={false}
       enableNodeDrag
       enableZoomInteraction
@@ -378,6 +273,7 @@ export default function GraphCanvas2D({
       cooldownTime={engine.cooldownTime}
       d3AlphaDecay={engine.d3AlphaDecay}
       d3VelocityDecay={0.45}
+      onZoom={onCameraInteraction}
       onNodeClick={onNodeClick}
       onNodeHover={onNodeHover}
       onBackgroundClick={onBackgroundClick}

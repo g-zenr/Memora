@@ -236,6 +236,74 @@ def graph_app(browser, tmp_path: Path):
         thread.join(timeout=10)
 
 
+# A long chain of generated notes: its force layout keeps unfolding for
+# tens of seconds after load, which is exactly the spread that used to
+# carry the framed cluster out of the safe rect after the one early fit.
+CHAIN_NOTE_COUNT = 150
+
+
+@pytest.fixture()
+def graph_app_150(browser, tmp_path: Path):
+    """150-note connected chain at the reported window size/scale."""
+    index = DIST_DIR / "index.html"
+    assert index.is_file(), (
+        f"built frontend missing: {index} does not exist; "
+        "build it first (`npm run build` in web/) so web/dist/index.html exists"
+    )
+    notes = tmp_path / "notes150"
+    notes.mkdir()
+    for i in range(CHAIN_NOTE_COUNT):
+        body = f"# Note{i:03d}\n"
+        if i > 0:
+            body += f"Back to [previous](note{i - 1:03d}.md). "
+        if i + 1 < CHAIN_NOTE_COUNT:
+            body += f"On to [next](note{i + 1:03d}.md). "
+        body += (
+            f"Generated note {i} carries distinct vocabulary{i} "
+            "with no shared terms beyond this generated chain.\n"
+        )
+        (notes / f"note{i:03d}.md").write_text(body, encoding="utf-8")
+    uploads_dir = tmp_path / "uploads150"
+    uploads_dir.mkdir()
+    db = tmp_path / "memory150.db"
+    _seed_db(db)
+
+    server = create_server(ROOT, db_path=db, note_dirs=[notes],
+                           dist_dir=DIST_DIR, uploads_dir=uploads_dir, port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    recorder = Recorder()
+    context = browser.new_context(
+        viewport={"width": 1534, "height": 763}, device_scale_factor=1.25)
+    page = context.new_page()
+    page.on("request", lambda req: recorder.requests.append(req.url))
+    page.on("console", lambda msg: recorder.console_errors.append(msg.text)
+            if msg.type == "error" else None)
+    page.on("pageerror", lambda err: recorder.page_errors.append(str(err)))
+
+    def _record_failed(req) -> None:
+        failure = str(req.failure or "")
+        if "ERR_ABORTED" in failure and (
+                "/api/graph" in req.url or "/api/search" in req.url):
+            return
+        recorder.request_failures.append(f"{req.url}: {req.failure}")
+
+    page.on("requestfailed", _record_failed)
+    base_url = f"http://127.0.0.1:{server.port}/"
+    harness = SimpleNamespace(page=page, base_url=base_url, notes=notes,
+                              recorder=recorder, server=server,
+                              uploads_dir=uploads_dir, work_dir=tmp_path)
+    try:
+        page.goto(base_url, wait_until="load")
+        _wait_loaded(harness)
+        yield harness
+    finally:
+        context.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=10)
+
+
 def _assert_clean(harness) -> None:
     rec = harness.recorder
     assert not rec.page_errors, f"page errors: {rec.page_errors}"
@@ -302,6 +370,62 @@ def _max_move(before: dict, after: dict) -> float:
                default=0.0)
 
 
+def _main_cluster_framing(page) -> dict:
+    """Main-cluster screen positions plus canvas/top-bar geometry.
+
+    Screen positions come from window.memoraDebug (CSS px relative to the
+    canvas element); ids are exactly the framed set Fit uses.
+    """
+    return page.evaluate(
+        """() => {
+          const d = window.memoraDebug;
+          const canvas = document.querySelector('.graph-canvas canvas');
+          const rect = canvas ? canvas.getBoundingClientRect() : null;
+          const bar = document.querySelector('.top-bar');
+          const barRect = bar ? bar.getBoundingClientRect() : null;
+          return {
+            ids: d ? d.mainClusterIds() : [],
+            screen: d ? d.screenPositions() : {},
+            canvas: rect ? { x: rect.x, y: rect.y, width: rect.width,
+                            height: rect.height } : null,
+            topBarBottom: barRect ? barRect.bottom : 0,
+          };
+        }""")
+
+
+def _assert_main_cluster_visible(framing: dict, when: str) -> None:
+    ids = framing["ids"]
+    screen = framing["screen"]
+    canvas = framing["canvas"]
+    assert canvas is not None, f"{when}: no canvas element found"
+    assert ids, f"{when}: memoraDebug.mainClusterIds() is empty"
+    missing = [node_id for node_id in ids if node_id not in screen]
+    assert not missing, f"{when}: no screen position for main-cluster {missing[:5]}"
+    violations = []
+    for node_id in ids:
+        point = screen[node_id]
+        abs_x = canvas["x"] + point["x"]
+        abs_y = canvas["y"] + point["y"]
+        if abs_y < framing["topBarBottom"]:
+            violations.append(
+                f"{node_id} at y={abs_y:.1f} is above the top bar "
+                f"(bottom {framing['topBarBottom']:.1f})")
+        elif (abs_x < canvas["x"] or abs_x > canvas["x"] + canvas["width"]
+              or abs_y < canvas["y"]
+              or abs_y > canvas["y"] + canvas["height"]):
+            violations.append(
+                f"{node_id} at ({abs_x:.1f}, {abs_y:.1f}) is outside the "
+                f"canvas {canvas}")
+    xs = [canvas["x"] + screen[node_id]["x"] for node_id in ids]
+    ys = [canvas["y"] + screen[node_id]["y"] for node_id in ids]
+    assert not violations, (
+        f"{when}: {len(violations)} of {len(ids)} main-cluster nodes are "
+        f"not visible below the top bar inside the canvas "
+        f"(x {min(xs):.1f}..{max(xs):.1f}, y {min(ys):.1f}..{max(ys):.1f}, "
+        f"canvas {canvas}, top bar bottom {framing['topBarBottom']:.1f}); "
+        f"first violations: {violations[:5]}")
+
+
 def _payload(harness) -> dict:
     with urllib.request.urlopen(harness.base_url + "api/graph", timeout=10) as resp:
         return json.loads(resp.read().decode("utf-8"))
@@ -310,6 +434,13 @@ def _payload(harness) -> dict:
 def _api_body(harness) -> str:
     with urllib.request.urlopen(harness.base_url + "api/graph", timeout=10) as resp:
         return resp.read().decode("utf-8")
+
+
+def _open_settings(page) -> None:
+    """Open the (closed-by-default) settings panel that holds the toggles."""
+    button = page.get_by_test_id("btn-settings")
+    if button.get_attribute("aria-expanded") != "true":
+        button.click()
 
 
 def _search_and_open(page, query: str) -> None:
@@ -375,6 +506,10 @@ def test_loads_without_errors_only_loopback_and_all_payload_nodes(graph_app):
     counts = _visible_counts(page)
     assert counts is not None and counts[0] == len(payload["nodes"]), counts
     assert set(_positions(page)) == {n["id"] for n in payload["nodes"]}
+    # Light by default: 2D canvas (3D is opt-in) and the settings panel
+    # closed, so the resting screen is search + Add files + Settings only.
+    assert page.get_by_test_id("toggle-3d").get_attribute("aria-pressed") == "false"
+    assert page.get_by_test_id("btn-settings").get_attribute("aria-expanded") == "false"
     assert any(u.endswith("/api/graph") for u in graph_app.recorder.requests)
     _assert_clean(graph_app)
 
@@ -382,7 +517,7 @@ def test_loads_without_errors_only_loopback_and_all_payload_nodes(graph_app):
 def test_motion_on_moves_nodes_and_motion_off_stops_them(graph_app):
     page = graph_app.page
     assert page.get_by_test_id("toggle-motion").get_attribute("aria-pressed") == "true"
-    assert page.get_by_test_id("toggle-3d").get_attribute("aria-pressed") == "true"
+    assert page.get_by_test_id("toggle-3d").get_attribute("aria-pressed") == "false"
 
     start = _positions(page)
     moved = start
@@ -396,6 +531,7 @@ def test_motion_on_moves_nodes_and_motion_off_stops_them(graph_app):
         f"positions did not change with Motion on; max move "
         f"{_max_move(start, moved)}")
 
+    _open_settings(page)
     page.get_by_test_id("toggle-motion").click()
     assert page.get_by_test_id("toggle-motion").get_attribute("aria-pressed") == "false"
     page.wait_for_timeout(1000)  # let any in-flight tick finish
@@ -432,6 +568,7 @@ def test_motion_continues_after_45_seconds(graph_app):
         f"max node movement over 3 s after 45 s is "
         f"{_max_move(before, after)}")
 
+    _open_settings(page)
     page.get_by_test_id("toggle-motion").click()
     assert page.get_by_test_id("toggle-motion").get_attribute("aria-pressed") == "false"
     page.wait_for_timeout(1000)  # let any in-flight tick finish
@@ -446,10 +583,11 @@ def test_motion_continues_after_45_seconds(graph_app):
 
 def test_dragging_a_node_moves_it(graph_app):
     page = graph_app.page
+    _open_settings(page)
     page.get_by_test_id("toggle-motion").click()
     assert page.get_by_test_id("toggle-motion").get_attribute("aria-pressed") == "false"
     page.wait_for_timeout(1000)
-    page.get_by_test_id("toggle-3d").click()
+    # 2D is the default view now; nothing to switch away from.
     assert page.get_by_test_id("toggle-3d").get_attribute("aria-pressed") == "false"
 
     dragged_move = 0.0
@@ -482,6 +620,7 @@ def test_dragging_a_node_moves_it(graph_app):
 
 def test_new_note_appears_without_reload_and_existing_nodes_stay(graph_app):
     page = graph_app.page
+    _open_settings(page)
     page.get_by_test_id("toggle-motion").click()
     page.wait_for_timeout(1000)
     before = _settle_positions(page)
@@ -527,6 +666,7 @@ def test_toggles_change_visible_counts(graph_app):
     base_edges = sum(edge_types[k] for k in ("explicit", "lexical", "semantic"))
     _wait_counts(page, total_nodes, base_edges)
 
+    _open_settings(page)
     page.get_by_test_id("toggle-explicit").click()
     assert page.get_by_test_id("toggle-explicit").get_attribute("aria-pressed") == "false"
     _wait_counts(page, total_nodes, base_edges - edge_types["explicit"])
@@ -764,6 +904,7 @@ def test_fit_keeps_cluster_below_top_bar_and_clear_of_filter_panel(graph_app):
     page = graph_app.page
     # Main cluster only: hide ghosts/orphans so trimmed outliers (which Fit
     # deliberately does not frame) cannot pollute the pixel bounds.
+    _open_settings(page)
     if page.get_by_test_id("toggle-ghosts").get_attribute("aria-pressed") == "true":
         page.get_by_test_id("toggle-ghosts").click()
     if page.get_by_test_id("toggle-hide-orphans").get_attribute("aria-pressed") == "false":
@@ -793,3 +934,42 @@ def test_fit_keeps_cluster_below_top_bar_and_clear_of_filter_panel(graph_app):
         f"remain clear of the top bar / filter panel "
         f"(min_y={min_y}, min_x={min_x})")
     _assert_clean(graph_app)
+
+
+def test_main_cluster_stays_visible_after_45_seconds_without_interaction(
+        graph_app_150):
+    """Framing regression at scale: with >=150 generated notes, Motion on
+    and no user action at all, the main connected cluster must stay inside
+    the canvas below the top bar -- right after load and after 45 s of
+    continued spreading/drift (the old single early fit let it creep out).
+    """
+    page = graph_app_150.page
+    payload = _payload(graph_app_150)
+    note_nodes = [n for n in payload["nodes"] if n["source"].endswith(".md")]
+    assert len(note_nodes) >= CHAIN_NOTE_COUNT, (
+        f"expected at least {CHAIN_NOTE_COUNT} generated note nodes, "
+        f"got {len(note_nodes)}")
+    # Default 2D view with Motion on; nothing below interacts, pans or zooms.
+    assert page.get_by_test_id("toggle-3d").get_attribute("aria-pressed") == "false"
+    assert page.get_by_test_id("toggle-motion").get_attribute("aria-pressed") == "true"
+    page.wait_for_function(
+        "() => window.memoraDebug &&"
+        " Object.keys(window.memoraDebug.screenPositions()).length > 0",
+        timeout=20000)
+
+    _assert_main_cluster_visible(_main_cluster_framing(page), "right after load")
+
+    page.wait_for_timeout(45000)
+    _assert_main_cluster_visible(
+        _main_cluster_framing(page), "after 45 s without interaction")
+
+    # Nodes must still be moving while the camera holds the framing.
+    before = _positions(page)
+    page.wait_for_timeout(3000)
+    after = _positions(page)
+    assert _max_move(before, after) > 1.0, (
+        f"nodes stopped moving after 45 s; max move "
+        f"{_max_move(before, after)}")
+    _assert_main_cluster_visible(
+        _main_cluster_framing(page), "after 48 s without interaction")
+    _assert_clean(graph_app_150)

@@ -210,6 +210,10 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByTestId("visible-edges").textContent).toBe("1");
     });
+    // The settings panel starts closed; open it via the top-bar button.
+    expect(screen.getByTestId("btn-settings")).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByTestId("btn-settings"));
+    expect(screen.getByTestId("btn-settings")).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(screen.getByTestId("toggle-weak"));
     expect(screen.getByTestId("visible-edges").textContent).toBe("2");
   });

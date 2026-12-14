@@ -57,15 +57,6 @@ export function isAutoRotateActive({
   return motion && !interacting && now >= resumeAt;
 }
 
-/**
- * Depth-cue fog range for a layout of the given bounding diagonal: near
- * nodes stay crisp while the far side of the cloud fades into the background.
- */
-export function fogRangeForDiagonal(diagonal: number): { near: number; far: number } {
-  const safe = Math.max(1, diagonal);
-  return { near: safe * 0.55, far: safe * 2.4 };
-}
-
 function isVec3Like(value: unknown): value is NodePosition {
   if (typeof value !== "object" || value === null) {
     return false;

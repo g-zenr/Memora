@@ -61,7 +61,9 @@ export const initialViewState: ViewState = {
   showWeak: false,
   showGhosts: true,
   showArrows: false,
-  is3D: true,
+  // Light first: the default view is the 2D canvas. 3D (three.js) is an
+  // opt-in toggle, lazy-loaded only when the user chooses it.
+  is3D: false,
   motion: true,
   orphansOnly: false,
   staleOnly: false,
@@ -72,8 +74,8 @@ export const initialViewState: ViewState = {
 
 /**
  * Initial state honouring the OS reduced-motion preference (finding 2):
- * with `prefers-reduced-motion` the app starts in 2D with motion off instead
- * of auto-rotating on first paint. App supplies the media-query result.
+ * with `prefers-reduced-motion` the app starts with motion off. The view is
+ * 2D either way now (see initialViewState). App supplies the media result.
  */
 export function createInitialViewState(prefersReducedMotion: boolean): ViewState {
   if (!prefersReducedMotion) {

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { GraphCounts } from "../domain/graph.js";
 import { isTogglePressed } from "../state/viewState.js";
 import type { ToggleKey, ViewState } from "../state/viewState.js";
@@ -15,6 +14,8 @@ export type ControlsProps = {
   visibleEdgeCount: number;
   /** Colour-by-group legend entries; omitted renders no legend. */
   groupColors?: readonly GroupColorLegendEntry[];
+  /** Settings panel visibility, owned by App (the top-bar Settings button). */
+  settingsOpen: boolean;
   onToggle: (key: ToggleKey) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -57,35 +58,12 @@ function ToggleButton({
 }
 
 /**
- * The Motion pill lives in the top bar (rendered by App via this component)
- * so it stays easy to find even with the filter panel collapsed — crucial
- * when the OS starts the app with motion off (prefers-reduced-motion).
- */
-export function MotionToggle({
-  view,
-  onToggle,
-}: {
-  view: ViewState;
-  onToggle: (key: ToggleKey) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={view.motion ? "motion-toggle" : "motion-toggle motion-toggle--off"}
-      data-testid="toggle-motion"
-      aria-pressed={view.motion}
-      onClick={() => onToggle("motion")}
-    >
-      <span aria-hidden="true">{view.motion ? "●" : "○"}</span> Motion
-    </button>
-  );
-}
-
-/**
- * Floating chrome around the canvas: a collapsible filter panel (pill
- * toggles grouped Links / View / Nodes plus the group legend), zoom/fit
- * buttons floating bottom-right, and a small stats line bottom-left.
- * The panel starts open and can be collapsed with the Filters button.
+ * The settings panel (closed by default; opened by the one Settings
+ * button in the top bar), zoom/fit buttons floating bottom-right, and a
+ * compact footer inside the panel with the visible counts and the
+ * semantic-edge note. The panel stays mounted while closed (hidden), so
+ * every toggle and count keeps a stable test hook; opening the panel is
+ * only a visibility change.
  */
 export function Controls({
   view,
@@ -93,13 +71,12 @@ export function Controls({
   visibleNodeCount,
   visibleEdgeCount,
   groupColors = [],
+  settingsOpen,
   onToggle,
   onZoomIn,
   onZoomOut,
   onFit,
 }: ControlsProps) {
-  const [panelOpen, setPanelOpen] = useState(true);
-
   const linkToggles: ToggleConfig[] = [
     { key: "explicit", testId: "toggle-explicit", label: "Explicit", count: counts.explicit },
     { key: "lexical", testId: "toggle-lexical", label: "Lexical", count: counts.lexical },
@@ -109,6 +86,7 @@ export function Controls({
   ];
   const viewToggles: ToggleConfig[] = [
     { key: "3d", testId: "toggle-3d", label: "3D", count: null },
+    { key: "motion", testId: "toggle-motion", label: "Motion", count: null },
   ];
   const nodeToggles: ToggleConfig[] = [
     { key: "ghosts", testId: "toggle-ghosts", label: "Ghosts", count: counts.ghosts },
@@ -141,44 +119,41 @@ export function Controls({
   return (
     <>
       <div className="filter-dock">
-        <button
-          type="button"
-          className="filters-toggle"
-          data-testid="filters-toggle"
-          aria-expanded={panelOpen}
-          aria-controls="filter-panel"
-          onClick={() => setPanelOpen((open) => !open)}
-        >
-          Filters <span aria-hidden="true">{panelOpen ? "▾" : "▸"}</span>
-        </button>
-        {panelOpen ? (
-          <div className="filter-panel" id="filter-panel">
-            {renderGroup("Links", linkToggles)}
-            {renderGroup("View", viewToggles)}
-            {renderGroup("Nodes", nodeToggles)}
-            {groupColors.length > 0 ? (
-              <div className="filter-group">
-                <h3 className="filter-group-heading">Groups</h3>
-                <ul
-                  className="group-legend"
-                  data-testid="group-legend"
-                  aria-label="Node colours by group"
-                >
-                  {groupColors.map((entry) => (
-                    <li key={entry.group} className="group-legend-item">
-                      <span
-                        className="group-legend-swatch"
-                        style={{ backgroundColor: entry.color }}
-                        aria-hidden="true"
-                      />
-                      {entry.group}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="filter-panel" id="settings-panel" hidden={!settingsOpen}>
+          {renderGroup("Links", linkToggles)}
+          {renderGroup("View", viewToggles)}
+          {renderGroup("Nodes", nodeToggles)}
+          {groupColors.length > 0 ? (
+            <div className="filter-group">
+              <h3 className="filter-group-heading">Groups</h3>
+              <ul
+                className="group-legend"
+                data-testid="group-legend"
+                aria-label="Node colours by group"
+              >
+                {groupColors.map((entry) => (
+                  <li key={entry.group} className="group-legend-item">
+                    <span
+                      className="group-legend-swatch"
+                      style={{ backgroundColor: entry.color }}
+                      aria-hidden="true"
+                    />
+                    {entry.group}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <p className="panel-counts">
+            <span>
+              Nodes <span data-testid="visible-nodes">{visibleNodeCount}</span>
+            </span>
+            <span>
+              Edges <span data-testid="visible-edges">{visibleEdgeCount}</span>
+            </span>
+          </p>
+          <p className="semantic-note">Semantic = TF-IDF word vectors, not neural embeddings</p>
+        </div>
       </div>
 
       <div className="zoom-controls" role="group" aria-label="Zoom controls">
@@ -192,16 +167,6 @@ export function Controls({
           Fit
         </button>
       </div>
-
-      <p className="stats-line">
-        <span>
-          Visible nodes <span data-testid="visible-nodes">{visibleNodeCount}</span>
-        </span>
-        <span>
-          Visible edges <span data-testid="visible-edges">{visibleEdgeCount}</span>
-        </span>
-        <span className="semantic-note">Semantic = TF-IDF word vectors, not neural embeddings</span>
-      </p>
     </>
   );
 }
