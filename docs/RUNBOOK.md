@@ -8,7 +8,7 @@ once; cached thereafter).
 ## Setup (once)
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pytest==9.2.0 playwright==1.66.0
+.\.venv\Scripts\python.exe -m pip install -e ".[test]"
 $env:PLAYWRIGHT_BROWSERS_PATH="$PWD\.runtime\ms-playwright"
 .\.venv\Scripts\python.exe -m playwright install chromium
 .\.venv\Scripts\python.exe scripts\author_fixtures.py   # regenerate blob manifests/seeds (idempotent)
@@ -29,7 +29,7 @@ content escaped, fake/mock labelled NOT EVIDENCE. Playwright tests
 # or: powershell -File scripts\verify.ps1
 ```
 Runs doctor-backed benchmark + pytest suites unit/integration/security/e2e
-(58 tests incl. real OpenCode host + Docker variants and Docker evaluator).
+(including real OpenCode host + Docker variants and the Docker evaluator).
 Exit nonzero if any suite fails. Evidence JSON lands in `.runtime/evidence/`.
 
 ## Individual commands

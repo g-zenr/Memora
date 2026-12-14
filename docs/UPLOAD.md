@@ -1,47 +1,85 @@
 # File upload: contract
 
-Add files to the graph app so they become stored, searchable notes. No model training.
+Add files to the graph app so they become stored, searchable notes. No
+model training. The complete HTTP status rules shared with the rest of the
+server are in `docs/API.md`.
 
 ## Scope
-- Types: `.txt`, `.md`, `.pdf`, `.docx`. Anything else is refused.
-- Extraction: PDF with `pypdf` (project venv only, pinned in the requirements); DOCX with the
-  standard library (`zipfile` + XML, no DTDs in any encoding — the XML parser
-  itself refuses a DOCTYPE); text and Markdown decoded as UTF-8.
-- No OCR. A PDF with no extractable text, or an encrypted one, gets a clear error.
+
+- Types: `.txt`, `.md`, `.pdf`, `.docx`. Anything else is refused with
+  415.
+- Extraction: PDF with `pypdf` (project venv only, pinned in
+  `pyproject.toml`); DOCX with the standard library (`zipfile` + XML; the
+  expat parser refuses a DOCTYPE in any encoding); text and Markdown
+  decoded as strict UTF-8.
+- No OCR. A PDF with no extractable text, an encrypted PDF, or a file with
+  no text at all gets a clear 422 error.
+- DOCX paragraphs whose style starts with `heading` become Markdown
+  headings (level 1-3, from the style name); other paragraphs become body
+  text. Tabs and line breaks are preserved.
 - Out of scope: feeding uploads into the trial runner's memory retrieval.
+  The runner reads the SQLite memory store only.
 
 ## Flow
-1. Drop or pick files.
-2. Preview: file name, size, section count and the first lines of extracted text.
-3. Save, or cancel (nothing is written).
-4. The graph shows the new notes on its next poll. Each upload can be removed.
+
+1. Drop files on the window or pick them with Add files.
+2. Preview: file name, size, section count and the first lines of
+   extracted text. A duplicate SHA-256 is reported at this point too.
+3. Save, or cancel (nothing is written). "Save all" saves every ready
+   preview.
+4. The graph shows the new notes on its next poll. Each saved upload can be
+   removed with a confirm step.
 
 ## Storage
-- `uploads/<id>/` under the project root, one Markdown file per section plus a small metadata
-  file (original name, size, SHA-256, time). The original file is not kept.
+
+- `uploads/<id>/` under the project root, one Markdown file per section
+  (`section-0001.md`, `section-0002.md`, …) plus `metadata.json` (id,
+  filename, size, SHA-256, created_at, section_count, extension). The
+  original file is not kept.
+- The client file name is stored only as display text. Paths are built
+  from server-generated 32-hex ids.
 - `uploads/` is in `.gitignore` and is one of the default note folders.
+  The server always includes it, even with explicit `--notes` folders.
 - Same SHA-256 uploaded twice is reported as a duplicate, not stored again.
-- Sections split on headings, else about 2,000 characters on paragraph breaks.
+- Sections split on Markdown headings (`#` to `######`, not inside fenced
+  code). A heading section longer than about 2,000 characters is split
+  again on paragraph breaks; text without headings is chunked the same
+  way. Each stored file starts with `# <title>` followed by the section
+  text.
 
 ## API
-- `POST /api/uploads/preview` raw bytes body, `X-Memora-Filename` (URL-encoded). Returns a token.
+
+- `POST /api/uploads/preview` raw bytes body, `X-Memora-Filename`
+  (URL-encoded) and `Content-Length`. Returns a token.
 - `POST /api/uploads/<token>/save`
 - `DELETE /api/uploads/<id>`
 - `GET /api/uploads` lists saved uploads.
 - `GET /api/search?q=` searches the full text of notes, not only snippets.
 
-## Safety (all required, each with a test)
-- Every write request: loopback Host check, `Origin` equal to the server's own origin, and the
-  header `X-Memora-Request: 1`. No CORS headers, so other sites cannot pass a preflight.
-- Limits: 20 MB per file, 500 PDF pages, 50 MB uncompressed DOCX, 500 sections per file,
-  and 20 MB cumulative extracted text for PDF/DOCX.
-- The client's file name is display text only. Paths are built from server-generated ids.
-- Extracted text is data: rendered as text, never as HTML, never treated as instructions.
-- Preview tokens are random, expire after 10 minutes and are single-use.
+## Safety
+
+All of these are required, each with a test:
+
+- Every write request: loopback Host check, `Origin` equal to the server's
+  own origin, and the header `X-Memora-Request: 1`. No CORS headers, so
+  other sites cannot pass a preflight. The checks run before the body is
+  read and before a token or id is used.
+- Limits: 20 MB per file, 500 PDF pages, 50 MB uncompressed DOCX,
+  2,000,000 DOCX XML elements, 500 sections per file, and 20 MB cumulative extracted text for PDF/DOCX.
+- The client's file name is display text only. Paths are built from
+  server-generated ids.
+- Extracted text is data: rendered as text, never as HTML, never treated
+  as instructions.
+- Preview tokens are random, expire after 10 minutes, are single-use and
+  live only in server memory. At most 20 preview records and 20 MB of
+  retained section characters are kept; the oldest is evicted first,
+  except that one record is always kept.
 - The CSP and all read rules in `GRAPH_APP.md` stay as they are.
 
 ## Test data
-Made-up files only, generated by the tests. Builder and review agents must not read `uploads/`.
+
+Made-up files only, generated by the tests. Builder and review agents must
+not read `uploads/`.
 
 ## Implemented API shapes
 
@@ -56,7 +94,7 @@ as text, never as HTML.
 - `Origin`: exactly `http://127.0.0.1:<port>` or `http://localhost:<port>`
 - `X-Memora-Request: 1`
 
-A failed write-safety check is `403` and does not consume a preview token.
+A failed write-safety check is 403 and does not consume a preview token.
 
 **Every error** on these endpoints has this exact shape:
 
@@ -64,14 +102,18 @@ A failed write-safety check is `403` and does not consume a preview token.
 {"error": "human readable message"}
 ```
 
-Statuses used: `400` malformed request (missing filename header or
-`Content-Length`, incomplete/chunked body, missing/blank search `q`),
-`403` write safety, `404` unknown token/upload/path, `405` known route
-with the wrong method (`Allow` header set), `413` over a limit (20 MB
-file, 500 PDF pages, 50 MB uncompressed DOCX, 20 MB extracted text,
-500 sections), `415`
-unsupported file type, `422` unreadable/encrypted/DTD/invalid-UTF-8/
-no-extractable-text file.
+Statuses used: `400` malformed request (missing filename header, missing
+or invalid `Content-Length`, incomplete or chunked body, missing/blank
+search `q`), `403` write safety, `404` unknown token/upload/path, `405`
+known route with an unsupported write method (`Allow` header set), `413`
+over a limit (20 MB file, 500 PDF pages, 50 MB uncompressed DOCX, 2,000,000 DOCX XML elements, 20 MB
+extracted text, 500 sections), `415` unsupported file type, `422`
+unreadable/encrypted/DTD/invalid-UTF-8/no-extractable-text file, `500`
+internal failure listing, saving or deleting.
+
+`GET`/`HEAD` on the write-only routes returns `404`, not `405`; `405`
+applies to `PUT`/`PATCH`/`OPTIONS`/`TRACE`/`CONNECT` and to `POST` or
+`DELETE` on a known route that does not accept that method.
 
 ### `POST /api/uploads/preview`
 
@@ -99,9 +141,7 @@ Response `200`:
 trimmed and truncated to 300 characters. `duplicate`/`duplicate_id`
 report an already-saved upload with the same SHA-256. The token is
 random, expires after 10 minutes, is single-use, and lives only in
-server memory (a server restart forgets it). At most 20 preview records
-and 20 MB of retained section text are kept; the oldest preview is
-evicted when a new one would exceed either cap.
+server memory (a server restart forgets it).
 
 ### `POST /api/uploads/<token>/save`
 
@@ -123,7 +163,7 @@ If the same SHA-256 was saved meanwhile, the response is `200` with the
 same shape, `duplicate: true`, and the existing upload's `id`/`created_at`
 (nothing is stored again). `404` for an unknown, expired or already-used
 token. Stored layout: `uploads/<id>/section-0001.md`, `section-0002.md`,
-… (one Markdown file per section, starting with `# <heading>` plus the
+… (one Markdown file per section, starting with `# <title>` plus the
 section text) and `uploads/<id>/metadata.json` (`id`, `filename`, `size`,
 `sha256`, `created_at`, `section_count`, `extension`). The original
 uploaded file is not kept.
@@ -161,12 +201,12 @@ graph snippets. Local-only memory text is never searched. Response `200`:
 }
 ```
 
-`id` is the graph node id (`<source>#<i>` for a `##`/`###` section),
+`id` is the graph node id (`<source>#<i>` for a `##` or deeper section),
 `title` is the section heading, its `#` title, or the file stem,
 `source` is the graph-style posix path, `excerpt` is whitespace-collapsed
 context around the first match (80 chars before, 160 after, `...` when
-truncated), and `match_count` counts all occurrences in that section.
-Results are in source-path/section order. Search reads at most the
-first 1,000,000 bytes of each note file (the graph's bound) and returns
-at most 500 results. `400` when `q` is missing or
-blank. `HEAD` works on the read endpoints above (headers only).
+truncated), and `match_count` counts all (non-overlapping) occurrences in
+that section. Results are in source-path/section order. Search reads at
+most the first 1,000,000 bytes of each note file (the graph's bound) and
+returns at most 500 results. `400` when `q` is missing or blank. `HEAD`
+works on the read endpoints above (headers only).

@@ -8,7 +8,7 @@ import os
 
 os.environ.setdefault(
     "PLAYWRIGHT_BROWSERS_PATH",
-    r"C:\Users\renzr\OneDrive\Documents\RND\MEMORA\.runtime\ms-playwright",
+    os.path.join(os.path.dirname(__file__), "..", "..", ".runtime", "ms-playwright"),
 )
 
 import io
