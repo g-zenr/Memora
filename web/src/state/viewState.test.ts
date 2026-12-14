@@ -10,14 +10,14 @@ import {
 import type { ToggleKey } from "./viewState.js";
 
 describe("initialViewState", () => {
-  it("defaults to the documented view: weak off, 3D and motion on", () => {
+  it("defaults to the documented view: weak off, 2D canvas, motion on", () => {
     expect(initialViewState.showWeak).toBe(false);
     expect(initialViewState.showExplicit).toBe(true);
     expect(initialViewState.showLexical).toBe(true);
     expect(initialViewState.showSemantic).toBe(true);
     expect(initialViewState.showGhosts).toBe(true);
     expect(initialViewState.showArrows).toBe(false);
-    expect(initialViewState.is3D).toBe(true);
+    expect(initialViewState.is3D).toBe(false);
     expect(initialViewState.motion).toBe(true);
     expect(initialViewState.orphansOnly).toBe(false);
     expect(initialViewState.staleOnly).toBe(false);
@@ -26,7 +26,7 @@ describe("initialViewState", () => {
     expect(initialViewState.selectedId).toBeNull();
   });
 
-  it("starts in 2D with motion off when reduced motion is preferred (finding 2)", () => {
+  it("starts with motion off when reduced motion is preferred (finding 2)", () => {
     const reduced = createInitialViewState(true);
     expect(reduced.is3D).toBe(false);
     expect(reduced.motion).toBe(false);
@@ -42,7 +42,7 @@ describe("initialViewState", () => {
       weak: false,
       ghosts: true,
       arrows: false,
-      "3d": true,
+      "3d": false,
       motion: true,
       orphans: false,
       stale: false,

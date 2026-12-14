@@ -1,8 +1,8 @@
 import type { ChangeEvent } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { Controls, MotionToggle } from "./components/Controls.js";
+import { Controls } from "./components/Controls.js";
 import { GraphCanvas } from "./components/GraphCanvas.js";
-import type { GraphCanvasHandle } from "./components/GraphCanvas.js";
+import type { GraphCanvasDebugInfo, GraphCanvasHandle } from "./components/GraphCanvas.js";
 import { NodePanel } from "./components/NodePanel.js";
 import { SearchBox } from "./components/SearchBox.js";
 import { UploadDrawer } from "./components/UploadDrawer.js";
@@ -27,6 +27,8 @@ declare global {
   interface Window {
     memoraDebug?: {
       positions: () => Record<string, NodePosition>;
+      screenPositions: () => Record<string, { x: number; y: number }>;
+      mainClusterIds: () => string[];
     };
   }
 }
@@ -53,6 +55,9 @@ export default function App() {
   );
   const { state: polling, refresh } = useGraphPolling();
   const [uploadOpen, setUploadOpen] = useState(false);
+  // Settings panel is closed by default: the resting screen is just the
+  // graph, the search box, Add files and this one Settings button.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const uploads = useUploads({ active: uploadOpen, onSaved: refresh });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -64,6 +69,7 @@ export default function App() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const graphHandleRef = useRef<GraphCanvasHandle | null>(null);
   const positionsRef = useRef<Map<string, NodePosition>>(new Map());
+  const canvasDebugRef = useRef<GraphCanvasDebugInfo | null>(null);
 
   const degrees = useMemo(
     () => (payload === null ? new Map<string, number>() : degreesByNodeId(payload)),
@@ -191,6 +197,8 @@ export default function App() {
         }
         return out;
       },
+      screenPositions: () => canvasDebugRef.current?.screenPositions() ?? {},
+      mainClusterIds: () => canvasDebugRef.current?.mainClusterIds() ?? [],
     };
     return () => {
       delete window.memoraDebug;
@@ -316,6 +324,7 @@ export default function App() {
           matchIds={matchIds}
           hasQuery={hasQuery}
           positionsRef={positionsRef}
+          debugRef={canvasDebugRef}
           onSelectNode={onSelectNode}
           degrees={degrees}
           visibleNodeList={visibleNodeList}
@@ -324,10 +333,6 @@ export default function App() {
       ) : null}
 
       <header className="top-bar">
-        <div className="brand">
-          <span className="brand-title">MEMORA</span>
-          <span className="brand-sub">note graph</span>
-        </div>
         <SearchBox
           query={view.query}
           matches={matches}
@@ -348,7 +353,16 @@ export default function App() {
           >
             Add files
           </button>
-          <MotionToggle view={view} onToggle={onToggle} />
+          <button
+            type="button"
+            className="settings-btn"
+            data-testid="btn-settings"
+            aria-expanded={settingsOpen}
+            aria-controls="settings-panel"
+            onClick={() => setSettingsOpen((open) => !open)}
+          >
+            Settings
+          </button>
         </div>
       </header>
 
@@ -424,6 +438,7 @@ export default function App() {
       <Controls
         view={view}
         counts={counts}
+        settingsOpen={settingsOpen}
         groupColors={groupColors}
         visibleNodeCount={visibleNodeList.length}
         visibleEdgeCount={visibleEdgeList.length}

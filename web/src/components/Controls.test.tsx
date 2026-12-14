@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { initialViewState } from "../state/viewState.js";
 import type { ToggleKey } from "../state/viewState.js";
-import { Controls, MotionToggle } from "./Controls.js";
+import { Controls } from "./Controls.js";
 
 const counts = {
   explicit: 3,
@@ -20,6 +20,7 @@ function renderControls(overrides: Partial<Parameters<typeof Controls>[0]> = {})
     counts,
     visibleNodeCount: 12,
     visibleEdgeCount: 9,
+    settingsOpen: true,
     onToggle: vi.fn<(key: ToggleKey) => void>(),
     onZoomIn: vi.fn<() => void>(),
     onZoomOut: vi.fn<() => void>(),
@@ -38,6 +39,7 @@ const TOGGLE_CASES: readonly { testId: string; key: ToggleKey; label: string }[]
   { testId: "toggle-ghosts", key: "ghosts", label: "Ghosts" },
   { testId: "toggle-arrows", key: "arrows", label: "Arrows" },
   { testId: "toggle-3d", key: "3d", label: "3D" },
+  { testId: "toggle-motion", key: "motion", label: "Motion" },
   { testId: "toggle-orphans", key: "orphans", label: "Orphans" },
   { testId: "toggle-stale", key: "stale", label: "Stale" },
   { testId: "toggle-hide-orphans", key: "hide-orphans", label: "Hide orphans" },
@@ -54,11 +56,12 @@ describe("Controls toggles", () => {
     }
   });
 
-  it("reflects default pressed states (weak off, motion and 3D on)", () => {
+  it("reflects default pressed states (weak off, 2D default, motion on)", () => {
     renderControls();
     expect(screen.getByTestId("toggle-weak")).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByTestId("toggle-explicit")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("toggle-3d")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("toggle-3d")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("toggle-motion")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("toggle-arrows")).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -130,37 +133,26 @@ describe("Controls zoom and counts", () => {
     expect(screen.getByText(/TF-IDF word vectors, not neural embeddings/)).toBeTruthy();
   });
 
-  it("collapses and reopens the filter panel", () => {
-    renderControls();
-    expect(screen.getByTestId("toggle-explicit")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("filters-toggle"));
-    expect(screen.queryByTestId("toggle-explicit")).toBeNull();
-    expect(screen.getByTestId("filters-toggle")).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(screen.getByTestId("filters-toggle"));
-    expect(screen.getByTestId("toggle-explicit")).toBeTruthy();
+  it("hides the settings panel while closed and shows it when open", () => {
+    const baseProps = {
+      view: initialViewState,
+      counts,
+      visibleNodeCount: 12,
+      visibleEdgeCount: 9,
+      onToggle: vi.fn<(key: ToggleKey) => void>(),
+      onZoomIn: vi.fn<() => void>(),
+      onZoomOut: vi.fn<() => void>(),
+      onFit: vi.fn<() => void>(),
+    };
+    const { rerender } = render(<Controls {...baseProps} settingsOpen={false} />);
+    const panel = screen.getByTestId("toggle-explicit").closest("#settings-panel");
+    expect(panel).toHaveAttribute("hidden");
+    rerender(<Controls {...baseProps} settingsOpen />);
+    expect(panel).not.toHaveAttribute("hidden");
   });
 
-  it("does not render the Motion toggle inside the panel (it lives in the top bar)", () => {
-    renderControls();
-    expect(screen.queryByTestId("toggle-motion")).toBeNull();
-  });
-});
-
-describe("MotionToggle", () => {
-  it("renders the motion toggle with pressed state and dispatches on click", () => {
-    const onToggle = vi.fn<(key: ToggleKey) => void>();
-    render(<MotionToggle view={initialViewState} onToggle={onToggle} />);
-    const button = screen.getByTestId("toggle-motion");
-    expect(button.tagName).toBe("BUTTON");
-    expect(button).toHaveAttribute("aria-pressed", "true");
-    expect(button.textContent).toContain("Motion");
-    fireEvent.click(button);
-    expect(onToggle).toHaveBeenCalledWith("motion");
-  });
-
-  it("shows the off state when motion is on standby (reduced-motion start)", () => {
-    const onToggle = vi.fn<(key: ToggleKey) => void>();
-    render(<MotionToggle view={{ ...initialViewState, motion: false }} onToggle={onToggle} />);
+  it("shows the motion toggle off state for a reduced-motion start", () => {
+    renderControls({ view: { ...initialViewState, motion: false } });
     expect(screen.getByTestId("toggle-motion")).toHaveAttribute("aria-pressed", "false");
   });
 });

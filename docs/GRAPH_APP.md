@@ -49,17 +49,30 @@ Local-only memory text is never present.
 
 ## UI behaviour
 
-- Nodes keep gently moving (never freeze), can be dragged, 3D auto-rotates, a Motion toggle stops it all.
+- Light first: the default view is the 2D canvas. 3D is an opt-in toggle in Settings and its
+  chunk (three.js) is lazy-loaded only when first chosen. Nodes keep gently moving forever
+  while Motion is on (the bounded drift force), can be dragged, and 3D auto-rotates.
+- The animation loop is capped at about 30 fps (simulation tick + redraw are stepped together)
+  and stops entirely while the tab is hidden or the window is unfocused; it resumes on
+  visibility/focus returning. With `prefers-reduced-motion` the app starts with Motion off.
+- Rendering is plain: filled circles and thin lines in 2D (a handful of top-degree labels plus
+  the focus node's); in 3D, low-resolution spheres and plain GL lines (link width 0) at pixel
+  ratio 1. No link particles, halo sprites or fog.
 - Polls every 3 s; changes appear without reload and existing nodes keep their positions.
-- Dark full screen. Colour by group, size by degree. Toggles with live counts: Explicit, Lexical,
-  Semantic (dashed), Weak (off by default), Ghosts, Arrows, 3D, Motion, Orphans, Stale, Hide orphans;
-  zoom and Fit; search with Ctrl+K and a result list; click opens a side panel with neighbours.
+- Dark full screen. Colour by group, size by degree. The resting screen is the graph, a top bar
+  with search + Add files + one Settings button, and zoom/Fit; the settings panel (closed by
+  default) holds the toggles — Explicit, Lexical, Semantic (dashed), Weak (off by default),
+  Ghosts, Arrows, 3D, Motion, Orphans, Stale, Hide orphans — with live counts, the group
+  legend, and a short footer with the visible counts. Search has Ctrl+K and a result list;
+  click opens a side panel with neighbours.
 - Say in the UI that "semantic" is TF-IDF word vectors, not neural embeddings.
 - Original styling. No external network requests (no CDN, no web fonts). Note text is rendered as text only.
 
 ## Test hooks
 
 `data-testid`: `search-input`, `match-count`, `search-results` (buttons, one per match),
+`btn-add-files`, `btn-settings` (opens the closed-by-default settings panel; toggles below live
+inside it and stay mounted while it is hidden),
 `toggle-explicit|lexical|semantic|weak|ghosts|arrows|3d|motion|orphans|stale|hide-orphans`,
 `btn-fit`, `btn-zoom-in`, `btn-zoom-out`, `visible-nodes`, `visible-edges` (numbers only),
 `node-panel`, `node-panel-title`, `node-panel-text`, `node-links`.

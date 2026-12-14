@@ -10,7 +10,6 @@ import {
   controlsTarget,
   fitPaddingPx,
   fitTransform2D,
-  fogRangeForDiagonal,
   focusCameraPosition,
   hasOrbitControlEvents,
   hasViewOffsetCamera,
@@ -146,7 +145,7 @@ describe("initial-fit settling helpers (fix a, finding 12)", () => {
     );
   });
 
-  it("narrows eventful orbit controls and scales fog with the layout", () => {
+  it("narrows eventful orbit controls", () => {
     const fake = {
       autoRotate: true,
       autoRotateSpeed: 1,
@@ -155,10 +154,6 @@ describe("initial-fit settling helpers (fix a, finding 12)", () => {
     };
     expect(hasOrbitControlEvents(fake)).toBe(true);
     expect(hasOrbitControlEvents({ autoRotate: true, autoRotateSpeed: 1 })).toBe(false);
-    const fog = fogRangeForDiagonal(1000);
-    expect(fog.near).toBeGreaterThan(0);
-    expect(fog.far).toBeGreaterThan(fog.near);
-    expect(fogRangeForDiagonal(0).far).toBeGreaterThan(0);
   });
 
   it("reports settled only when the spread barely changes", () => {
