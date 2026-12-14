@@ -257,14 +257,16 @@ def iter_note_files(root: Path, dirs: Sequence[Path] | None) -> list[Path]:
     return sorted(out)
 
 
-def _existing_md_names(bases: Sequence[Path]) -> set[str]:
+def _existing_md_names(bases: Sequence[Path], uploads: Path) -> set[str]:
+    """Names a note link may refer to. Uploaded sections have generated names
+    (``section-0001.md``), so they are never link targets."""
     names: set[str] = set()
     for base in bases:
         base = Path(base).resolve()
         if not base.is_dir():
             continue
         for p in _md_files_under(base):
-            if _resolved_under(p, [base]) is not None:
+            if _resolved_under(p, [base]) is not None and not p.is_relative_to(uploads):
                 names.add(p.name.lower())
     return names
 
@@ -305,7 +307,8 @@ def _note_nodes(root: Path, files: Sequence[Path], dirs: Sequence[Path]
         h1 = next((l[2:].strip() for l in text.splitlines() if l.startswith("# ")), path.stem)
         group = rel.split("/")[0] if "/" in rel else "root"
         head = rel
-        first_of_file.setdefault(path.name.lower(), head)
+        if not path.is_relative_to(root / "uploads"):
+            first_of_file.setdefault(path.name.lower(), head)
         for i, (heading, body) in enumerate(sections):
             if len(nodes) >= _MAX_NODES:
                 break
@@ -482,7 +485,7 @@ def build_graph(root: Path, db_path: Path | None = None,
         nodes += mem_nodes
         edges += mem_edges
 
-    existing = _existing_md_names(dirs if dirs is not None else [root])
+    existing = _existing_md_names(dirs if dirs is not None else [root], root / "uploads")
     ghosts: dict[str, str] = {}
     for source, name in refs:
         if name in first_of_file:
@@ -572,6 +575,6 @@ def source_signature(root: Path, db_path: Path | None = None,
                     for suffix in ("", "-wal", "-shm", "-journal")]
     existing_bases = dirs if dirs is not None else [root]
     entries += [(f"existing-md:{name}", 0, 0)
-                for name in sorted(_existing_md_names(existing_bases))]
+                for name in sorted(_existing_md_names(existing_bases, Path(root).resolve() / "uploads"))]
     entries += _fixture_repo_entries(root)
     return tuple(sorted(entries))

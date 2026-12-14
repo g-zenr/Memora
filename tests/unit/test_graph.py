@@ -494,3 +494,21 @@ def test_graph_cli_creates_missing_db_when_dist_present(tmp_path, monkeypatch):
     assert rc == 0
     assert calls == [db]
     assert captured["db_path"] == db
+
+
+def test_uploaded_section_files_are_not_link_targets_by_name(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    upload = tmp_path / "uploads" / ("a" * 32)
+    docs.mkdir(parents=True)
+    upload.mkdir(parents=True)
+    (docs / "contract.md").write_text(
+        "# Contract\n\nSections are written to section-0001.md on save.\n", encoding="utf-8")
+    (upload / "section-0001.md").write_text(
+        "# Coffee\n\nMade-up uploaded text that nothing links to.\n", encoding="utf-8")
+
+    graph = build_graph(tmp_path)
+
+    ids = [n["id"] for n in graph["nodes"]]
+    linked = {(ids[a], ids[b]) for a, b, kind in graph["edges"] if kind == "explicit"}
+    assert ("docs/contract.md", f"uploads/{'a' * 32}/section-0001.md") not in linked
+    assert ("docs/contract.md", "ghost:section-0001.md") in linked
